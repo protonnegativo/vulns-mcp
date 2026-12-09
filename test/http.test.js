@@ -64,6 +64,11 @@ test('serves a home page for people and agents, and Markdown when asked', async 
   assert.match(body, /mailto:/);
   assert.match(body, /search_reports/);
   assert.match(body, /\/terms\//);
+  // WebMCP: the page registers every tool, with its JSON Schema, on load.
+  assert.match(body, /mc\.registerTool\(/);
+  const defs = JSON.parse(body.match(/const TOOLS = (\[.*?\]);\n/s)[1]);
+  assert.equal(defs.length, 8);
+  assert.equal(defs.find((t) => t.name === 'search_reports').inputSchema.type, 'object');
   const md = await fetch(`${base}/`, { headers: { Accept: 'text/markdown' } });
   assert.match(md.headers.get('content-type'), /text\/markdown/);
   assert.match(await md.text(), /^# Vulns MCP server/);

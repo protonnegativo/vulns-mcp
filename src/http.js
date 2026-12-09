@@ -14,7 +14,7 @@
 import http from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createServer, pkg, log } from './server.js';
-import { html, markdown, robots, sitemap, serverCard, HOME_LINKS } from './site.js';
+import { html, markdown, robots, sitemap, serverCard, toolDefinitions, HOME_LINKS } from './site.js';
 
 const MAX_BODY = 1_000_000; // bytes
 const RATE = { windowMs: 60_000, max: 120 };
@@ -116,7 +116,7 @@ export function startHttp({ port = 3000, host, getArchive, publicUrl }) {
           }
           const archive = await getArchive();
           if (kind === 'markdown') page(req, res, 'text/markdown; charset=utf-8', markdown(base, archive), extra);
-          else page(req, res, 'text/html; charset=utf-8', html(base, archive), extra);
+          else page(req, res, 'text/html; charset=utf-8', html(base, archive, await toolDefinitions().catch(() => [])), extra);
           return;
         }
         if (p === '/index.md' || p === '/llms.txt') {

@@ -10,8 +10,10 @@
 // Everything is built from the archive the server has loaded and the tools it registers, so the
 // counts and the tool list are always the ones being served.
 
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { registerTools } from './tools.js';
-import { pkg } from './server.js';
+import { pkg, createServer } from './server.js';
 
 const SITE = 'https://vulns.today';
 const ORG_ID = `${SITE}/#organization`;
@@ -51,6 +53,59 @@ const firstSentence = (text) => {
   const m = s.match(/^.*?[.!?](?=\s|$)/);
   return (m ? m[0] : s).replace(/\s+\([^)]*\)\.$/, '.');
 };
+
+// The tools exactly as an MCP client sees them (name, description, JSON Schema of the arguments),
+// for WebMCP on the home page. Asked once from a server in memory; tools/list needs no data.
+let definitions;
+export function toolDefinitions() {
+  definitions ||= (async () => {
+    const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
+    const server = createServer(async () => null);
+    await server.connect(serverSide);
+    const client = new Client({ name: 'vulns-mcp-site', version: pkg.version });
+    await client.connect(clientSide);
+    try {
+      const { tools: list } = await client.listTools();
+      return list.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations }));
+    } finally {
+      await client.close();
+    }
+  })().catch((err) => { definitions = null; throw err; });
+  return definitions;
+}
+
+// WebMCP: the page registers the same tools with the browser, for agents that run inside it
+// (navigator.modelContext, being renamed document.modelContext; either works, and without it
+// nothing happens). Each tool sends one JSON-RPC tools/call to this server's /mcp and returns
+// the MCP result as is.
+function webmcpScript(defs) {
+  const json = JSON.stringify(defs).replace(/</g, '\\u003c');
+  return `<script>
+(() => {
+  const mc = document.modelContext || navigator.modelContext;
+  if (!mc || typeof mc.registerTool !== 'function') return;
+  const TOOLS = ${json};
+  let id = 0;
+  async function call(name, args) {
+    const res = await fetch('/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args || {} } }),
+    });
+    const reply = await res.json();
+    if (reply.error) return { content: [{ type: 'text', text: reply.error.message }], isError: true };
+    return reply.result;
+  }
+  for (const t of TOOLS) {
+    try {
+      mc.registerTool({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations, execute: (args) => call(t.name, args) });
+    } catch (err) {
+      console.warn('WebMCP: could not register', t.name, err);
+    }
+  }
+})();
+</script>`;
+}
 
 function facts(archive) {
   const reports = archive?.db.reports || [];
@@ -185,7 +240,7 @@ function jsonLd(base, f) {
   };
 }
 
-export function html(base, archive) {
+export function html(base, archive, defs = []) {
   const f = facts(archive);
   const endpoint = `${base}/mcp`;
   const desc = summary(f);
@@ -257,12 +312,14 @@ ${li(tools().map((t) => `<li><code>${esc(t.name)}</code> — ${esc(t.summary)}</
 <li><a href="${SITE}/#/agents">Setup guides for every app</a></li>
 <li><a href="${REPO}">Source code</a> (MIT) · <a href="${NPM}">npm package</a></li>
 <li><a href="/.well-known/mcp/server-card.json">Server card</a> · <a href="/llms.txt">llms.txt</a> · <a href="/health">Health</a></li>
+<li>Agents running in this browser tab: the page registers the same tools with WebMCP (<code>navigator.modelContext</code>).</li>
 </ul>
 
 <footer>
 <a href="${SITE}/about/">About</a><a href="${SITE}/contact/">Contact</a><a href="${SITE}/terms/">Terms &amp; privacy</a><a href="mailto:${CONTACT}">${CONTACT}</a>
 </footer>
 </main>
+${defs.length ? webmcpScript(defs) : ''}
 </body>
 </html>
 `;
