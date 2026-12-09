@@ -18,7 +18,7 @@ agent ▸ search_reports(query: "ssrf webhook", sort: "votes")
         metadata service…
 ```
 
-- **Search that knows security.** BM25 full-text search over titles, weaknesses, bug classes, programs and summaries. Acronyms are expanded, so `sqli` finds "SQL injection" and `ato` finds "account takeover". Filter by platform, class, severity, program, CWE, topic, CVE, date, bounty and CVSS.
+- **Search that knows security.** BM25 full-text search over titles, weaknesses, bug classes, programs and summaries. Acronyms are expanded, so `sqli` finds "SQL injection" and `ato` finds "account takeover". Every word of the query must be in the report, so a list sorted by date or votes stays on topic; sorted by relevance, a longer query also shows the reports with most of its words, after the exact ones. Filter by platform, class, severity, program, CWE, topic, CVE, date, bounty and CVSS.
 - **The full text when you need it.** `get_report` pulls the original write-up from hackerone.com (steps to reproduce, requests, payloads and impact), or the researcher's complete disclosure summary from bugcrowd.com. Long texts come back in pages.
 - **A playbook for each bug class.** Each guide covers what the bug is, where to look, how to test and how it gets fixed. It adds the archive's numbers for that class and its most upvoted real reports.
 - **Fast and local.** The index ships with the package and loads in about a second. Your searches never leave your machine.
@@ -226,7 +226,7 @@ Bugcrowd doesn't publish a weakness, CWE, CVE, CVSS score or votes for its discl
 ```
 
 - **Startup.** The server loads the freshest copy it already has: the on-disk cache or the snapshot bundled in the package. It answers right away, then checks `vulns.today` for newer data in the background. If the network is slow or down, it keeps working with what it has.
-- **Ranking.** BM25 with field weights: title ×3, CVE ×3, weakness and class ×2, topics, program and techniques ×1.5, summary ×1. Reports that contain more of the query's words rank higher, and so do exact title matches. Community votes give a small extra push.
+- **Ranking.** BM25 with field weights: title ×3, CVE ×3, weakness and class ×2, topics, program and techniques ×1.5, summary ×1. A report must have every word of the query: the word itself or, for an acronym, the whole expression written out (`ssrf` or "server side request forgery", not just "server" and "request" somewhere); a CVE id counts as one word. Expressions the archive names as techniques, bug classes or topics ("subdomain takeover", "race condition", "dns rebinding") must have their words close together, and a "quoted phrase" must appear as written. Sorted by relevance, a query of three words or more also returns the reports that have most of them (2 of 3, 3 of 4 or 5…), after the exact ones; when no report has every word, the closest ones come back with a note saying so. Exact title matches rank higher. Community votes give a small extra push.
 - **Full text.** The archive stores the index and the summaries, not the full texts. `get_report` fetches them live: the write-up from the report's public JSON on hackerone.com, or the summary from the public disclosure page on bugcrowd.com. It keeps the last 100 of each in memory.
 
 ## Configuration

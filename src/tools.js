@@ -245,7 +245,11 @@ const SORTERS = {
   votes: (a, b) => b.votes - a.votes || b.bounty - a.bounty,
   bounty: (a, b) => b.bounty - a.bounty || b.votes - a.votes || b.disclosedInt - a.disclosedInt,
   cvss: (a, b) => (b.cvss || 0) - (a.cvss || 0) || b.votes - a.votes,
+  severity: (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || b.disclosedInt - a.disclosedInt,
 };
+
+// The query as typed, quoted once (a query may already carry its own "quoted phrase").
+const quoted = (query) => (query.includes('"') ? query : `"${query}"`);
 
 // Quotes third-party text between markers, one page at a time.
 function quotePage(out, { heading, intro, body, offset, maxChars, id }) {
@@ -281,7 +285,7 @@ export function registerTools(server, getArchive) {
       'Each result has an id (a number for HackerOne, "bc-…" for Bugcrowd): pass it to get_report for the full text or to find_similar.',
     ].join(' '),
     inputSchema: {
-      query: z.string().optional().describe('Free-text search, e.g. "blind ssrf via webhook" or "stored xss svg upload". Optional when filters are given.'),
+      query: z.string().optional().describe('Free-text search, e.g. "blind ssrf via webhook" or "stored xss svg upload". Reports must have every word (an acronym such as ssrf also matches its spelled-out form; known expressions such as "subdomain takeover" must be close together; a "quoted phrase" must appear as written); sorted by relevance, reports with most of the words of a longer query follow the exact ones. Optional when filters are given.'),
       platform: z.enum(PLATFORM_IDS).optional().describe('Only reports from this platform. Default: both.'),
       category: z.string().optional().describe('Bug class id, e.g. xss, sqli, rce, ssrf, csrf, idor, access-control, auth, info-disclosure, path-traversal, open-redirect, business-logic, race, request-smuggling, xxe, upload, subdomain-takeover. See list_categories.'),
       severity: z.array(z.enum(SEVERITIES)).optional().describe('Only these severities, e.g. ["critical","high"]. Bugcrowd priorities map P1→critical, P2→high, P3→medium, P4→low, P5→none.'),
@@ -312,24 +316,40 @@ export function registerTools(server, getArchive) {
     const offset = args.offset || 0;
 
     let matches;
+    let note = '';
     if (query) {
-      const scores = index.search(query);
-      matches = [];
-      for (let i = 0; i < scores.length; i++) if (scores[i] > 0 && filter.test(db.reports[i])) matches.push([db.reports[i], scores[i]]);
-      if (sort === 'relevance') matches.sort((a, b) => b[1] - a[1]);
-      matches = matches.map(([r]) => r);
+      // Reports with every word typed. Sorted by relevance, the ones with most of the words come
+      // after them (a long query rarely matches word for word); sorted by date, votes or bounty,
+      // only the exact ones, so the list stays on topic.
+      const found = index.find(query, filter.test);
+      const rows = (list) => list.map(([r]) => r);
+      if (found.full.length) {
+        matches = rows(found.full);
+        if (found.near.length && sort === 'relevance') {
+          matches.push(...rows(found.near));
+          note = `${int(found.full.length)} have every word of the query; the other ${int(found.near.length)} have most of them.`;
+        } else if (found.near.length) {
+          note = `${int(found.near.length)} more have most of the words of the query: sort by relevance to see them after these.`;
+        }
+      } else if (found.near.length) {
+        matches = rows(found.near);
+        note = `No report has all ${found.of} words of the query; these have at least ${found.most}. Drop a word or try a synonym for a closer match.`;
+      } else {
+        matches = rows(found.closest);
+        if (matches.length) note = `No report has all ${found.of} words of the query; these have ${found.have}. Drop a word or try a synonym for a closer match.`;
+      }
     } else {
       matches = db.reports.filter(filter.test);
     }
     if (sort !== 'relevance' || !query) matches.sort(SORTERS[sort === 'relevance' ? 'newest' : sort]);
 
-    const what = [query ? `"${query}"` : null, ...filter.notes].filter(Boolean).join(' · ') || 'all reports';
+    const what = [query ? quoted(query) : null, ...filter.notes].filter(Boolean).join(' · ') || 'all reports';
     if (!matches.length) {
       return text(`No reports match ${what}.\nTry fewer filters, a broader query, or a synonym (e.g. "account takeover" instead of "ATO chain").`);
     }
     const page = matches.slice(offset, offset + limit);
     const mix = platformMix(matches);
-    const head = `${int(matches.length)} ${query ? 'results' : 'reports'} for ${what}${mix ? ` (${mix})` : ''} — showing ${offset + 1}–${offset + page.length}, sorted by ${sort}.`;
+    const head = `${int(matches.length)} ${query ? 'results' : 'reports'} for ${what}${mix ? ` (${mix})` : ''} — showing ${offset + 1}–${offset + page.length}, sorted by ${sort}.${note ? `\n${note}` : ''}`;
     const more = offset + page.length < matches.length ? `\n\nMore results: call again with offset=${offset + page.length}.` : '';
     return text(`${head}\n\n${page.map((r, i) => reportBlock(r, offset + i + 1)).join('\n\n')}${more}\n\nUse get_report with an id for the full text.`);
   });
@@ -465,10 +485,11 @@ export function registerTools(server, getArchive) {
     }
     const query = (args.query || '').trim();
     if (query) {
-      const scores = index.search(query);
-      const hit = new Set(db.reports.filter((_, i) => scores[i] > 0));
-      pool = pool.filter((r) => hit.has(r));
-      notes.push(`"${query}"`);
+      const inPool = new Set(pool);
+      const found = index.find(query, (r) => inPool.has(r));
+      const list = found.full.length ? found.full : found.near.length ? found.near : found.closest;
+      pool = list.map(([r]) => r);
+      notes.push(found.full.length ? quoted(query) : `${quoted(query)} (no report has every word; closest matches)`);
     }
     const tagged = pool.filter((r) => r.playbook?.tags?.length);
     const stats = new Map();
@@ -620,8 +641,12 @@ export function registerTools(server, getArchive) {
     if (who.length) out.push(`Most disclosed reports by: ${who.map(([w, k]) => `${w} ${int(k)}`).join(' · ')}`);
     for (const o of others) out.push(`Also on ${platformName(o.platform)}: ${o.name} (${o.handle}), ${int(o.reports.length)} reports — call get_program with platform="${o.platform}".`);
     if (n > 0) {
-      const top = [...reports].sort(onBugcrowd ? SORTERS.bounty : SORTERS.votes).slice(0, n);
-      out.push('', onBugcrowd ? '## Highest bounties' : '## Most upvoted', top.map((r, i) => reportBlock(r, i + 1, { summaryChars: 200 })).join('\n\n'));
+      // Bugcrowd has no votes: its best examples are the highest bounties or, in a program that
+      // discloses none (most VDPs), the most severe reports.
+      const paid = reports.some((r) => r.bounty > 0);
+      const [heading, order] = !onBugcrowd ? ['## Most upvoted', SORTERS.votes] : paid ? ['## Highest bounties', SORTERS.bounty] : ['## Most severe', SORTERS.severity];
+      const top = [...reports].sort(order).slice(0, n);
+      out.push('', heading, top.map((r, i) => reportBlock(r, i + 1, { summaryChars: 200 })).join('\n\n'));
       out.push('', '## Latest disclosed', [...reports].sort(SORTERS.newest).slice(0, n).map((r, i) => reportBlock(r, i + 1, { summaryChars: 0 })).join('\n\n'));
     }
     out.push('', `Next: search_reports with program="${p.handle}"${others.length ? ` and platform="${p.platform}"` : ''} and a query to dig into one area.`);

@@ -82,6 +82,21 @@ test('search_reports resolves programs and CWE ids', async () => {
   assert.match(text, /CWE-918/);
 });
 
+test('search_reports keeps every word of the query, whatever the sort', async () => {
+  const byRelevance = await call('search_reports', { query: 'ssrf', limit: 1 });
+  const byDate = await call('search_reports', { query: 'ssrf', sort: 'newest', limit: 1 });
+  const count = (t) => Number(t.match(/^([\d,]+) results/)[1].replace(/,/g, ''));
+  // One word: the same reports in any order, and only the ones that mention SSRF.
+  assert.equal(count(byDate.text), count(byRelevance.text));
+  const any = await call('search_reports', { limit: 1 });
+  assert.ok(count(byRelevance.text) < Number(any.text.match(/^([\d,]+) reports/)[1].replace(/,/g, '')) / 10);
+  // Three words: by relevance, the reports with most of them follow; by date, only exact ones.
+  const long = await call('search_reports', { query: 'blind ssrf webhook', limit: 1 });
+  const longByDate = await call('search_reports', { query: 'blind ssrf webhook', sort: 'newest', limit: 1 });
+  assert.ok(count(long.text) > count(longByDate.text));
+  assert.match(longByDate.text, /sort by relevance/);
+});
+
 test('search_reports pages', async () => {
   const first = await call('search_reports', { query: 'xss', limit: 2 });
   const second = await call('search_reports', { query: 'xss', limit: 2, offset: 2 });
@@ -167,6 +182,10 @@ test('find_similar and get_program work for Bugcrowd', async () => {
   assert.match(program.text, /^# Asana \(asana\) on Bugcrowd/);
   assert.match(program.text, /https:\/\/bugcrowd\.com\/engagements\/asana/);
   assert.match(program.text, /## Highest bounties/);
+  // A program that discloses no bounty (NASA's VDP) shows its most severe reports instead.
+  const vdp = await call('get_program', { program: 'nasa', platform: 'bugcrowd', examples: 2 });
+  assert.match(vdp.text, /Bounties: no bounty amounts disclosed/);
+  assert.match(vdp.text, /## Most severe\n1\. .*\n.*critical/);
 });
 
 test('get_report reads the full write-up from HackerOne', { skip: process.env.VULNS_TEST_NETWORK !== '1' && 'set VULNS_TEST_NETWORK=1' }, async () => {
