@@ -3,7 +3,10 @@
 //
 //   POST /mcp     the MCP endpoint (stateless: each request is complete on its own, JSON responses)
 //   GET  /health  liveness and archive size
-//   GET  /        what this server is and how to connect
+//   GET  /        what this server is and how to connect: an HTML page, Markdown for
+//                 Accept: text/markdown, a JSON summary for Accept: application/json
+//   GET  /index.md, /llms.txt, /robots.txt, /sitemap.xml, /.well-known/mcp/server-card.json
+//                 the same in Markdown, crawl policy, page list and MCP server card (see site.js)
 //
 // Read-only, no accounts. Every response allows any origin (CORS), and each client IP gets a
 // request budget per minute.
@@ -11,6 +14,7 @@
 import http from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createServer, pkg, log } from './server.js';
+import { html, markdown, robots, sitemap, serverCard, HOME_LINKS } from './site.js';
 
 const MAX_BODY = 1_000_000; // bytes
 const RATE = { windowMs: 60_000, max: 120 };
@@ -61,9 +65,24 @@ function readBody(req) {
   });
 }
 
+// What a GET for "/" asks for: Markdown, the JSON summary, or (browsers, crawlers, */*) HTML.
+function wants(req) {
+  const accept = String(req.headers.accept || '').toLowerCase();
+  if (accept.includes('text/markdown')) return 'markdown';
+  if (accept.includes('application/json') && !accept.includes('text/html')) return 'json';
+  return 'html';
+}
+
 // Starts the HTTP server. Resolves with the node http.Server once it is listening.
-export function startHttp({ port = 3000, host, getArchive }) {
+// publicUrl: the address people reach it at (links, canonical, card), e.g. https://mcp.vulns.today;
+// by default http://localhost:<port>.
+export function startHttp({ port = 3000, host, getArchive, publicUrl }) {
   const limited = rateLimiter();
+  let base = publicUrl ? String(publicUrl).replace(/\/+$/, '') : null;
+  const page = (req, res, type, body, extra = {}) => {
+    res.writeHead(200, { ...CORS, 'Content-Type': type, 'Cache-Control': 'public, max-age=300', ...extra });
+    res.end(req.method === 'HEAD' ? undefined : body);
+  };
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -76,16 +95,37 @@ export function startHttp({ port = 3000, host, getArchive }) {
         return;
       }
 
-      if (url.pathname === '/' && req.method === 'GET') {
-        json(res, 200, {
-          name: 'vulns-mcp',
-          version: pkg.version,
-          description: 'MCP server for publicly disclosed bug bounty reports from HackerOne and Bugcrowd (vulns.today).',
-          mcp: { endpoint: '/mcp', transport: 'streamable-http' },
-          docs: 'https://github.com/protonnegativo/vulns-mcp#readme',
-          site: 'https://vulns.today/#/agents',
-        });
-        return;
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        const p = url.pathname;
+        if (p === '/') {
+          const kind = wants(req);
+          // One address, three versions by Accept: no shared caching, so a CDN never hands the HTML
+          // to an agent that asked for Markdown.
+          const extra = { Link: HOME_LINKS, Vary: 'Accept', 'Cache-Control': 'no-cache' };
+          if (kind === 'json') {
+            json(res, 200, {
+              name: 'vulns-mcp',
+              version: pkg.version,
+              description: 'MCP server for publicly disclosed bug bounty reports from HackerOne and Bugcrowd (vulns.today).',
+              mcp: { endpoint: '/mcp', transport: 'streamable-http' },
+              docs: 'https://github.com/protonnegativo/vulns-mcp#readme',
+              site: 'https://vulns.today/#/agents',
+              card: '/.well-known/mcp/server-card.json',
+            }, extra);
+            return;
+          }
+          const archive = await getArchive();
+          if (kind === 'markdown') page(req, res, 'text/markdown; charset=utf-8', markdown(base, archive), extra);
+          else page(req, res, 'text/html; charset=utf-8', html(base, archive), extra);
+          return;
+        }
+        if (p === '/index.md' || p === '/llms.txt') {
+          page(req, res, p === '/llms.txt' ? 'text/plain; charset=utf-8' : 'text/markdown; charset=utf-8', markdown(base, await getArchive()));
+          return;
+        }
+        if (p === '/robots.txt') { page(req, res, 'text/plain; charset=utf-8', robots(base)); return; }
+        if (p === '/sitemap.xml') { page(req, res, 'application/xml; charset=utf-8', sitemap(base, await getArchive())); return; }
+        if (p === '/.well-known/mcp/server-card.json') { page(req, res, 'application/json; charset=utf-8', JSON.stringify(serverCard(base), null, 2)); return; }
       }
 
       if (url.pathname !== '/mcp') { json(res, 404, { error: 'not found', mcp: '/mcp' }); return; }
@@ -120,6 +160,7 @@ export function startHttp({ port = 3000, host, getArchive }) {
     server.once('error', reject);
     server.listen(port, host, () => {
       const addr = server.address();
+      if (!base) base = typeof addr === 'string' ? 'http://localhost' : `http://${host && host !== '0.0.0.0' && host !== '::' ? host : 'localhost'}:${addr.port}`;
       log(`vulns-mcp ${pkg.version} ready over HTTP on ${typeof addr === 'string' ? addr : `port ${addr.port}`} (POST /mcp)`);
       resolve(server);
     });

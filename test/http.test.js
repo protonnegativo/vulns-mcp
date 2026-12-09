@@ -43,8 +43,45 @@ test('answers health checks and describes itself', async () => {
   const health = await fetch(`${base}/health`).then((r) => r.json());
   assert.equal(health.ok, true);
   assert.ok(health.reports > 10000);
-  const root = await fetch(`${base}/`).then((r) => r.json());
+  const root = await fetch(`${base}/`, { headers: { Accept: 'application/json' } }).then((r) => r.json());
   assert.equal(root.mcp.endpoint, '/mcp');
+});
+
+test('serves a home page for people and agents, and Markdown when asked', async () => {
+  const page = await fetch(`${base}/`, { headers: { Accept: 'text/html' } });
+  assert.match(page.headers.get('content-type'), /text\/html/);
+  assert.match(page.headers.get('link'), /<\/llms\.txt>; rel="describedby"/);
+  assert.match(page.headers.get('link'), /server-card\.json>; rel="service-desc"/);
+  const body = await page.text();
+  assert.match(body, /<title>[^<]+<\/title>/);
+  assert.match(body, /<meta name="description" content="[^"]{50,}">/);
+  assert.match(body, /<link rel="canonical" href="http:\/\/127\.0\.0\.1:\d+\/">/);
+  assert.equal(body.match(/<h1>/g).length, 1);
+  const ld = JSON.parse(body.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+  const types = ld['@graph'].map((n) => n['@type']);
+  for (const t of ['Organization', 'WebSite', 'SoftwareApplication']) assert.ok(types.includes(t), t);
+  assert.ok(ld['@graph'].find((n) => n['@type'] === 'Organization').sameAs.length);
+  assert.match(body, /mailto:/);
+  assert.match(body, /search_reports/);
+  assert.match(body, /\/terms\//);
+  const md = await fetch(`${base}/`, { headers: { Accept: 'text/markdown' } });
+  assert.match(md.headers.get('content-type'), /text\/markdown/);
+  assert.match(await md.text(), /^# Vulns MCP server/);
+});
+
+test('publishes robots.txt, a sitemap, llms.txt and an MCP server card', async () => {
+  const robots = await fetch(`${base}/robots.txt`).then((r) => r.text());
+  assert.match(robots, /^Content-Signal: search=yes, ai-input=yes, ai-train=no$/m);
+  assert.match(robots, new RegExp(`^Sitemap: ${base}/sitemap\\.xml$`, 'm'));
+  const sitemap = await fetch(`${base}/sitemap.xml`).then((r) => r.text());
+  assert.match(sitemap, new RegExp(`<loc>${base}/</loc>`));
+  const llms = await fetch(`${base}/llms.txt`);
+  assert.equal(llms.status, 200);
+  assert.match(await llms.text(), /## Tools/);
+  const card = await fetch(`${base}/.well-known/mcp/server-card.json`).then((r) => r.json());
+  assert.equal(card.endpoint, `${base}/mcp`);
+  assert.equal(card.serverInfo.name, 'vulns-mcp');
+  assert.equal(card.tools.length, 8);
 });
 
 test('allows browsers from any origin (CORS)', async () => {

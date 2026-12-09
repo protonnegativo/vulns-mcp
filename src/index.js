@@ -26,6 +26,8 @@ Environment:
   VULNS_CACHE_DIR  where refreshed data is cached (default ${cacheDir()})
   VULNS_FULL_TEXT  set to 0 to stop get_report from fetching full text from hackerone.com
                    and bugcrowd.com
+  VULNS_PUBLIC_URL with --http: the address the server is reached at, for the links on its
+                   pages and its server card (default http://localhost:<port>)
 
 Without --http it speaks MCP over stdio: add it to your MCP client rather than running it by hand.`;
 
@@ -53,7 +55,7 @@ async function main() {
   if (opts.http) {
     // A long-running server looks for newer data every hour.
     const getArchive = openArchive(opts, { refreshEveryMs: 60 * 60 * 1000 });
-    await startHttp({ port: opts.port || process.env.PORT || 3000, host: opts.host, getArchive });
+    await startHttp({ port: opts.port || process.env.PORT || 3000, host: opts.host, getArchive, publicUrl: process.env.VULNS_PUBLIC_URL });
     return;
   }
   const server = createServer(openArchive(opts));

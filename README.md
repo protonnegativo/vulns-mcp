@@ -238,6 +238,7 @@ Bugcrowd doesn't publish a weakness, CWE, CVE, CVSS score or votes for its discl
 | `VULNS_DATA_URL` | `https://vulns.today/data` | Where to refresh the archive from. |
 | `VULNS_CACHE_DIR` | `~/.cache/vulns-mcp` | Where refreshed data is stored. |
 | `VULNS_FULL_TEXT=0` | on | Don't let `get_report` contact hackerone.com or bugcrowd.com. You still get the metadata and summaries. |
+| `VULNS_PUBLIC_URL` | `http://localhost:<port>` (`https://mcp.vulns.today` in `server.js`) | With `--http`: the public address, used in the home page, sitemap and server card. |
 
 To pass an option in Claude Code, add it after the command: `claude mcp add vulns -- npx -y vulns-mcp --offline`. To set a variable, use `-e`: `claude mcp add vulns -e VULNS_FULL_TEXT=0 -- npx -y vulns-mcp`.
 
@@ -255,7 +256,7 @@ Data last fetched **2026-11-13**.
 
 ## Hosting it yourself
 
-`vulns-mcp --http [--port 3000]` (or `node server.js`, which reads `PORT`) serves MCP over Streamable HTTP at `/mcp`: stateless JSON responses, CORS for browser clients, a per-IP request budget, `/health`, and a data refresh every hour. mcp.vulns.today runs exactly this as a Node.js app on Hostinger, redeployed on every push to `main`.
+`vulns-mcp --http [--port 3000]` (or `node server.js`, which reads `PORT`) serves MCP over Streamable HTTP at `/mcp`: stateless JSON responses, CORS for browser clients, a per-IP request budget, `/health`, and a data refresh every hour. For people and crawlers it also serves a home page at `/` (HTML; Markdown with `Accept: text/markdown`; a JSON summary with `Accept: application/json`) with schema.org data and a `Link` header, plus `/llms.txt`, `/robots.txt` (with a Content-Signal), `/sitemap.xml` and an MCP server card at `/.well-known/mcp/server-card.json`. Set `VULNS_PUBLIC_URL` to the address it is reached at, for the links on those pages. mcp.vulns.today runs exactly this as a Node.js app on Hostinger, redeployed on every push to `main`.
 
 ## Development
 

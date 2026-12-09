@@ -9,7 +9,9 @@ import { openArchive, log } from './src/server.js';
 import { startHttp } from './src/http.js';
 
 const getArchive = openArchive({}, { refreshEveryMs: 60 * 60 * 1000 });
-startHttp({ port: process.env.PORT || 3000, getArchive }).catch((err) => {
+// The public address, for the links, canonical URL and server card on the pages it serves.
+const publicUrl = process.env.VULNS_PUBLIC_URL || 'https://mcp.vulns.today';
+startHttp({ port: process.env.PORT || 3000, getArchive, publicUrl }).catch((err) => {
   log('could not start the HTTP server:', err?.stack || err);
   process.exit(1);
 });
