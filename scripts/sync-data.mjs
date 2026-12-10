@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Replaces the bundled snapshot (./data) with a fresh build of the Vulns site data.
+// Replaces the snapshot in ./data with a fresh build of the Vulns site data. The snapshot stays in
+// the repository (the hosted server and the tests use it) and is never part of the npm package.
 //
 // Usage: npm run sync-data -- <path to the site's data folder>
 //        e.g. npm run sync-data -- ../vulns.today/site/data

@@ -37,7 +37,7 @@ Streamable HTTP, no sign-in, read-only. In ChatGPT (developer mode) or grok.com,
 
 ### Locally, with npx
 
-You need Node.js 18 or newer. `npx` downloads [the package from npm](https://www.npmjs.com/package/vulns-mcp), so there's nothing else to set up. The first start takes a little longer while it downloads; after that it runs from npx's cache.
+You need Node.js 18 or newer. `npx` downloads [the package from npm](https://www.npmjs.com/package/vulns-mcp), so there's nothing else to set up. The first start takes a little longer: npx downloads the package, and the server downloads the archive from vulns.today (about 1.6 MB compressed, 5 MB on disk). After that it starts from its cache.
 
 ### Claude Code
 
@@ -211,13 +211,13 @@ Bugcrowd doesn't publish a weakness, CWE, CVE, CVSS score or votes for its discl
 
 ```text
               ┌── reports.json ──┐  12,754 HackerOne reports: title, program, weakness,
-  bundled ───▶│   summaries/     │  class, severity, CVSS, bounty, votes, dates, CVEs,
-  snapshot    │   bugcrowd.json  │  topics, summary · 882 Bugcrowd disclosures ·
+  vulns.today │   summaries/     │  class, severity, CVSS, bounty, votes, dates, CVEs,
+  /data ─────▶│   bugcrowd.json  │  topics, summary · 882 Bugcrowd disclosures ·
               │   playbook/      │  techniques, payload snippets, bypass sentences ·
               │   taxonomy.json  │  bug-class guides and the technique list
               └────────┬─────────┘
-  vulns.today/data ────┘  refreshed in the background every 6 h, cached on disk
-                       │
+                       │  downloaded on the first run and kept on disk,
+                       │  then refreshed in the background every 6 h
                        ▼
              BM25 index in memory ──▶ search_reports, find_similar, guides, stats
                                                    │
@@ -225,7 +225,7 @@ Bugcrowd doesn't publish a weakness, CWE, CVE, CVSS score or votes for its discl
              hackerone.com/reports/<id>.json  ·  bugcrowd.com/disclosures/<id>/…
 ```
 
-- **Startup.** The server loads the freshest copy it already has: the on-disk cache or the snapshot bundled in the package. It answers right away, then checks `vulns.today` for newer data in the background. If the network is slow or down, it keeps working with what it has.
+- **Startup.** The npm package carries only code. On the first run the server downloads the archive from `vulns.today` into its cache folder, before its first answer. After that it starts from the cache right away and checks for newer data in the background. If the network is slow or down, it keeps working with what it has.
 - **Ranking.** BM25 with field weights: title ×3, CVE ×3, weakness and class ×2, topics, program and techniques ×1.5, summary ×1. A report must have every word of the query: the word itself or, for an acronym, the whole expression written out (`ssrf` or "server side request forgery", not just "server" and "request" somewhere); a CVE id counts as one word. Expressions the archive names as techniques, bug classes or topics ("subdomain takeover", "race condition", "dns rebinding") must have their words close together, and a "quoted phrase" must appear as written. Sorted by relevance, a query of three words or more also returns the reports that have most of them (2 of 3, 3 of 4 or 5…), after the exact ones; when no report has every word, the closest ones come back with a note saying so. Exact title matches rank higher. Community votes give a small extra push.
 - **Full text.** The archive stores the index and the summaries, not the full texts. `get_report` fetches them live: the write-up from the report's public JSON on hackerone.com, or the summary from the public disclosure page on bugcrowd.com. It keeps the last 100 of each in memory.
 
@@ -234,9 +234,9 @@ Bugcrowd doesn't publish a weakness, CWE, CVE, CVSS score or votes for its discl
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--data-dir <folder>` / `VULNS_DATA_DIR` | — | Read `reports.json`, `taxonomy.json`, `summaries/` and `bugcrowd.json` from a local folder, and never refresh. |
-| `--offline` / `VULNS_OFFLINE=1` | off | Never check the network for archive updates. |
-| `VULNS_DATA_URL` | `https://vulns.today/data` | Where to refresh the archive from. |
-| `VULNS_CACHE_DIR` | `~/.cache/vulns-mcp` | Where refreshed data is stored. |
+| `--offline` / `VULNS_OFFLINE=1` | off | Never check the network for archive updates. Needs a copy downloaded by an earlier run, or `--data-dir`. |
+| `VULNS_DATA_URL` | `https://vulns.today/data` | Where to download the archive from. |
+| `VULNS_CACHE_DIR` | `~/.cache/vulns-mcp` | Where the archive is stored. |
 | `VULNS_FULL_TEXT=0` | on | Don't let `get_report` contact hackerone.com or bugcrowd.com. You still get the metadata and summaries. |
 | `VULNS_PUBLIC_URL` | `http://localhost:<port>` (`https://mcp.vulns.today` in `server.js`) | With `--http`: the public address, used in the home page, sitemap and server card. |
 
@@ -244,15 +244,14 @@ To pass an option in Claude Code, add it after the command: `claude mcp add vuln
 
 ## Privacy and safety
 
-- **Your searches stay local.** The server sends no telemetry. It makes only two kinds of request: the archive refresh from `VULNS_DATA_URL`, and a `GET` for the report's public page on hackerone.com or bugcrowd.com when an agent reads a report. Your queries and conversation are never sent anywhere.
+- **Your searches stay local.** The server sends no telemetry. It makes only two kinds of request: the archive download and refresh from `VULNS_DATA_URL`, and a `GET` for the report's public page on hackerone.com or bugcrowd.com when an agent reads a report. Your queries and conversation are never sent anywhere.
 - **Write-ups are untrusted text.** Reports are written by third parties and can contain anything, prompt injection included. `get_report` puts each write-up between `<<<WRITEUP` / `WRITEUP>>>` markers and labels it as data. The server's instructions tell the agent never to follow text found in a report.
 - **Use it for good.** This is the public record of bugs that have been fixed and disclosed. Use it for authorized testing, research, learning and defense. Only test systems you have permission to test, and stay within each program's policy.
 
 ## Data and credit
 
-The reports belong to the researchers who wrote them and to the programs that disclosed them on [HackerOne Hacktivity](https://hackerone.com/hacktivity) and [Bugcrowd's CrowdStream](https://bugcrowd.com/crowdstream). This package redistributes only the public index: titles, metadata, Hacktivity summaries and the start of each Bugcrowd summary. Full texts are read live from hackerone.com and bugcrowd.com, and every answer links back to the original report.
+The reports belong to the researchers who wrote them and to the programs that disclosed them on [HackerOne Hacktivity](https://hackerone.com/hacktivity) and [Bugcrowd's CrowdStream](https://bugcrowd.com/crowdstream). The archive the server downloads holds only the public index: titles, metadata, Hacktivity summaries and the start of each Bugcrowd summary, plus the technique tags and short excerpts detected in each write-up. Full texts are read live from hackerone.com and bugcrowd.com, and every answer links back to the original report.
 
-Data last fetched **2026-11-13**.
 
 ## Hosting it yourself
 
@@ -274,7 +273,7 @@ npm run inspect
 
 `npm test` starts the real server over stdio and checks every tool through the MCP client SDK. `npm run test:network` also runs the live HackerOne and Bugcrowd fetches. `npm run inspect` opens the [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
 
-To refresh the bundled snapshot from a build of the Vulns site, run:
+The `data/` folder holds a snapshot of the archive for the hosted server and the tests. It is not part of the npm package. To refresh it from a build of the Vulns site, run:
 
 ```bash
 npm run sync-data -- ../vulns.today/site/data
@@ -289,7 +288,7 @@ src/search.js     tokenizer, synonyms and the BM25 index
 src/tools.js      the MCP tools and how their output reads
 src/hackerone.js  on-demand full-text fetch from hackerone.com
 src/bugcrowd.js   on-demand disclosure summary from bugcrowd.com
-data/             bundled snapshot
+data/             snapshot for the hosted server and the tests (not in the npm package)
 test/             end-to-end tests over stdio
 ```
 

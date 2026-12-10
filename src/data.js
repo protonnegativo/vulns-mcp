@@ -7,10 +7,13 @@
 //   1. VULNS_DATA_DIR / --data-dir   a local folder with reports.json, taxonomy.json, summaries/,
 //                                    bugcrowd.json
 //   2. the on-disk cache            refreshed from VULNS_DATA_URL (default https://vulns.today/data)
-//   3. the snapshot bundled in this package (./data)
+//   3. the snapshot in ./data, which only a checkout of the repository has (the hosted server and
+//      the tests use it). The npm package ships no data: report texts quote real payloads, and
+//      npm's malware scan rejects a package that carries them.
 //
 // The server starts from the freshest copy it already has, then refreshes from the network in
-// the background, so a slow or unreachable network never delays the first answer.
+// the background, so a slow or unreachable network never delays an answer. With no copy at all
+// (the first run of the npm package), it downloads one before the first answer.
 
 import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -78,10 +81,8 @@ async function download(baseUrl, knownFreshness) {
   let bugcrowd = null;
   try { bugcrowd = await fetchJson(`${baseUrl}/bugcrowd.json`); } catch { /* site without Bugcrowd data */ }
   if (knownFreshness && freshness({ index, bugcrowd }) <= knownFreshness) return null;
-  let taxonomy = null;
-  try { taxonomy = await fetchJson(`${baseUrl}/taxonomy.json`); } catch { /* older site build: use the bundled taxonomy */ }
-  const files = { 'reports.json': index };
-  if (taxonomy) files['taxonomy.json'] = taxonomy;
+  const taxonomy = await fetchJson(`${baseUrl}/taxonomy.json`);
+  const files = { 'reports.json': index, 'taxonomy.json': taxonomy };
   if (bugcrowd) files['bugcrowd.json'] = bugcrowd;
   else await rm(path.join(cacheDir(), 'bugcrowd.json'), { force: true });
   for (const year of index.meta.summaryYears || []) {
@@ -108,25 +109,41 @@ async function lastChecked() {
   try { return Date.parse(await readFile(path.join(cacheDir(), 'checked-at'), 'utf8')) || 0; } catch { return 0; }
 }
 
-// Returns { initial, refresh } — `initial` is the best local copy; `refresh()` resolves to a
-// newer copy from the network, or null.
-export async function loadArchive({ dataDir, offline } = {}) {
+// Returns { raw, source, refresh } — `raw` is the best local copy (downloaded first when there is
+// none); `refresh()` resolves to a newer copy from the network, or null.
+// `bundledDir` is for the tests: null acts like the npm package, which has no ./data.
+export async function loadArchive({ dataDir, offline, bundledDir = BUNDLED_DIR } = {}) {
   dataDir = dataDir || process.env.VULNS_DATA_DIR;
   if (dataDir) {
     const raw = await readFolder(path.resolve(dataDir));
     return { raw, source: `local folder ${path.resolve(dataDir)}`, refresh: async () => null };
   }
 
+  offline = offline || process.env.VULNS_OFFLINE === '1';
+  const baseUrl = (process.env.VULNS_DATA_URL || DEFAULT_URL).replace(/\/+$/, '');
+
   const candidates = [];
   if (existsSync(path.join(cacheDir(), 'reports.json'))) {
     try { candidates.push({ raw: await readFolder(cacheDir()), source: `cache ${cacheDir()}` }); } catch (err) { log('ignoring unreadable cache:', err.message); }
   }
-  candidates.push({ raw: await readFolder(BUNDLED_DIR), source: 'bundled snapshot' });
+  if (bundledDir && existsSync(path.join(bundledDir, 'reports.json'))) {
+    candidates.push({ raw: await readFolder(bundledDir), source: 'bundled snapshot' });
+  }
+  if (!candidates.length) {
+    if (offline) {
+      throw new Error(`there is no copy of the archive in ${cacheDir()} yet. Start vulns-mcp once without --offline (or VULNS_OFFLINE=1) to download it from ${baseUrl}, or point --data-dir at a folder that has one.`);
+    }
+    log(`first run: downloading the archive from ${baseUrl} into ${cacheDir()}…`);
+    try {
+      const raw = await download(baseUrl, null);
+      return { raw, source: `${baseUrl} (cached in ${cacheDir()})`, refresh: async () => null };
+    } catch (err) {
+      throw new Error(`could not download the archive from ${baseUrl} (${err.message}). Check the network and try again, or point --data-dir at a folder that has a copy.`);
+    }
+  }
   candidates.sort((a, b) => freshness(b.raw).localeCompare(freshness(a.raw)));
   const best = candidates[0];
 
-  offline = offline || process.env.VULNS_OFFLINE === '1';
-  const baseUrl = (process.env.VULNS_DATA_URL || DEFAULT_URL).replace(/\/+$/, '');
   const refresh = async () => {
     if (offline) return null;
     if (Date.now() - (await lastChecked()) < REFRESH_AFTER_MS) return null;

@@ -34,9 +34,10 @@ function build(raw, source) {
 }
 
 // Returns getArchive(): resolves to the freshest { db, index, source } loaded so far. The first
-// copy comes from disk; a newer one is fetched in the background. A long-running server
-// (HTTP mode) passes refreshEveryMs to look for newer data periodically; the download itself still
-// happens at most every 6 hours (see data.js).
+// copy comes from disk (or, on the first run of the npm package, from the network); a newer one is
+// fetched in the background. If the first load fails, the next call tries again. A long-running
+// server (HTTP mode) passes refreshEveryMs to look for newer data periodically; the download
+// itself still happens at most every 6 hours (see data.js).
 export function openArchive(opts = {}, { refreshEveryMs } = {}) {
   let current = null;
   let currentFresh = '';
@@ -46,11 +47,21 @@ export function openArchive(opts = {}, { refreshEveryMs } = {}) {
     currentFresh = freshness(raw);
   };
   const refreshFrom = (refresh) => refresh().then((fresh) => { if (fresh) use(fresh.raw, fresh.source); }).catch((err) => log('refresh failed:', err.message));
-  const ready = loadArchive(opts).then(({ raw, source, refresh }) => {
-    use(raw, source);
-    refreshFrom(refresh);
-  });
-  ready.catch((err) => log('could not load the archive:', err.message));
+  let ready = null;
+  const load = () => {
+    if (!ready) {
+      ready = loadArchive(opts).then(({ raw, source, refresh }) => {
+        use(raw, source);
+        refreshFrom(refresh);
+      });
+      ready.catch((err) => {
+        log('could not load the archive:', err.message);
+        ready = null;
+      });
+    }
+    return ready;
+  };
+  load();
   if (refreshEveryMs) {
     setInterval(async () => {
       try {
@@ -62,7 +73,10 @@ export function openArchive(opts = {}, { refreshEveryMs } = {}) {
       }
     }, refreshEveryMs).unref();
   }
-  return async () => { await ready; return current; };
+  return async () => {
+    if (!current) await load();
+    return current;
+  };
 }
 
 export function createServer(getArchive) {

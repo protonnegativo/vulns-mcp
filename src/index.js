@@ -15,15 +15,16 @@ Usage: vulns-mcp [--data-dir <folder>] [--offline] [--http [--port <n>] [--host 
 
   --data-dir <folder>  read reports.json, taxonomy.json, summaries/, playbook/ and bugcrowd.json
                        from this folder (same as VULNS_DATA_DIR)
-  --offline            never contact the network for archive updates (VULNS_OFFLINE=1)
+  --offline            never contact the network for archive updates (VULNS_OFFLINE=1); needs a
+                       copy downloaded by an earlier run, or --data-dir
   --http               serve MCP over Streamable HTTP at /mcp instead of stdio (a remote server)
   --port <n>           HTTP port (default: $PORT or 3000)
   --host <addr>        HTTP address to listen on (default: all)
   --version, --help
 
 Environment:
-  VULNS_DATA_URL   where to refresh the archive from (default https://vulns.today/data)
-  VULNS_CACHE_DIR  where refreshed data is cached (default ${cacheDir()})
+  VULNS_DATA_URL   where to download the archive from (default https://vulns.today/data)
+  VULNS_CACHE_DIR  where the archive is kept (default ${cacheDir()})
   VULNS_FULL_TEXT  set to 0 to stop get_report from fetching full text from hackerone.com
                    and bugcrowd.com
   VULNS_PUBLIC_URL with --http: the address the server is reached at, for the links on its
