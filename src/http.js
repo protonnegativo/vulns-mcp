@@ -12,9 +12,13 @@
 // request budget per minute.
 
 import http from 'node:http';
+import { webcrypto } from 'node:crypto';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createServer, pkg, log } from './server.js';
 import { html, markdown, robots, sitemap, serverCard, toolDefinitions, HOME_LINKS } from './site.js';
+
+// Node 18 has no global `crypto`, which the MCP SDK's HTTP transport uses for session ids.
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const MAX_BODY = 1_000_000; // bytes
 const RATE = { windowMs: 60_000, max: 120 };
