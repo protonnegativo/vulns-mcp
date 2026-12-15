@@ -6,7 +6,7 @@
 //        e.g. npm run sync-data -- ../vulns.today/site/data
 //
 // The folder must contain reports.json, taxonomy.json and summaries/<year>.json, plus
-// bugcrowd.json and playbook/<file>.json when the site has them, as written by the site's
+// bugcrowd.json, writeups.json and playbook/<file>.json when the site has them, as written by the site's
 // `npm run build`.
 
 import { readFile, writeFile, mkdir, rm, copyFile } from 'node:fs/promises';
@@ -44,6 +44,8 @@ if ((index.meta.playbookFiles || []).length) {
 await copyFile(path.join(from, 'taxonomy.json'), path.join(OUT, 'taxonomy.json'));
 if (existsSync(path.join(from, 'bugcrowd.json'))) await copyFile(path.join(from, 'bugcrowd.json'), path.join(OUT, 'bugcrowd.json'));
 else await rm(path.join(OUT, 'bugcrowd.json'), { force: true });
+if (existsSync(path.join(from, 'writeups.json'))) await copyFile(path.join(from, 'writeups.json'), path.join(OUT, 'writeups.json'));
+else await rm(path.join(OUT, 'writeups.json'), { force: true });
 await writeFile(path.join(OUT, 'reports.json'), JSON.stringify(index));
 const bugcrowd = existsSync(path.join(OUT, 'bugcrowd.json')) ? JSON.parse(await readFile(path.join(OUT, 'bugcrowd.json'), 'utf8')) : null;
 console.log(`Bundled ${index.meta.count} HackerOne reports (fetched ${index.meta.fetchedAt})${bugcrowd ? ` and ${bugcrowd.rows.length} Bugcrowd reports (built ${bugcrowd.meta.generatedAt})` : ''} into ${OUT}`);

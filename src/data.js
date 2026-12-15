@@ -57,7 +57,10 @@ async function readFolder(dir) {
     const file = path.join(dir, 'playbook', `${name}.json`);
     if (existsSync(file)) Object.assign(playbook, await readJson(file));
   }
-  return { index, taxonomy, summaries, bugcrowd, playbook };
+  // Curated write-ups from pentester.land (optional: older site builds don't have them).
+  const writeupsFile = path.join(dir, 'writeups.json');
+  const writeups = existsSync(writeupsFile) ? await readJson(writeupsFile) : null;
+  return { index, taxonomy, summaries, bugcrowd, playbook, writeups };
 }
 
 // How fresh a copy is: the newest of its HackerOne fetch and its Bugcrowd build.
@@ -85,6 +88,10 @@ async function download(baseUrl, knownFreshness) {
   const files = { 'reports.json': index, 'taxonomy.json': taxonomy };
   if (bugcrowd) files['bugcrowd.json'] = bugcrowd;
   else await rm(path.join(cacheDir(), 'bugcrowd.json'), { force: true });
+  let writeups = null;
+  try { writeups = await fetchJson(`${baseUrl}/writeups.json`); } catch { /* site without write-ups */ }
+  if (writeups) files['writeups.json'] = writeups;
+  else await rm(path.join(cacheDir(), 'writeups.json'), { force: true });
   for (const year of index.meta.summaryYears || []) {
     files[`summaries/${year}.json`] = await fetchJson(`${baseUrl}/summaries/${year}.json`);
   }
@@ -171,10 +178,13 @@ const dateStr = (int) => {
   return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
 };
 
-export const PLATFORMS = { hackerone: 'HackerOne', bugcrowd: 'Bugcrowd' };
+export const PLATFORMS = { hackerone: 'HackerOne', bugcrowd: 'Bugcrowd', writeups: 'Write-ups' };
+
+const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '') || 'program';
+const CVE_RE = /CVE-\d{4}-\d{4,7}/gi;
 
 // Turns the compact index into report objects and lookup tables.
-export function decodeArchive({ index, taxonomy, summaries, bugcrowd, playbook = {} }) {
+export function decodeArchive({ index, taxonomy, summaries, bugcrowd, playbook = {}, writeups = null }) {
   const col = Object.fromEntries(index.columns.map((name, i) => [name, i]));
   const categories = taxonomy.categories.map((c) => ({ ...c, reports: [] }));
   const topics = taxonomy.topics.map((t) => ({ ...t, reports: [] }));
@@ -257,7 +267,63 @@ export function decodeArchive({ index, taxonomy, summaries, bugcrowd, playbook =
     reports.sort((a, b) => b.disclosedInt - a.disclosedInt || String(b.id).localeCompare(String(a.id)));
   }
 
-  const byId = new Map(reports.map((r) => [r.id, r]));
+  // Write-ups: blog posts and papers that pentester.land curates, about bugs found in bug bounty
+  // programs, pentests and research. They are searchable next to the reports, but kept out of
+  // `reports` (and so out of the class, program and archive statistics, which describe
+  // disclosed reports). No severity, CWE, CVSS or votes; the class comes from pentester.land's bug
+  // tags, which also serve as the summary.
+  const writeupReports = [];
+  const writeupPrograms = [];
+  if (writeups?.rows?.length) {
+    const wc = Object.fromEntries(writeups.columns.map((name, i) => [name, i]));
+    const handles = new Set();
+    for (const name of writeups.programs || []) {
+      let handle = slug(name);
+      while (handles.has(handle)) handle += '-';
+      handles.add(handle);
+      writeupPrograms.push({ platform: 'writeups', handle, name, industry: null, url: null, reports: [] });
+    }
+    const list = (v) => (Array.isArray(v) ? v : []);
+    for (const row of writeups.rows) {
+      const programs = list(row[wc.programs]).map((i) => writeupPrograms[i]).filter(Boolean);
+      const authors = list(row[wc.authors]).map((i) => writeups.authors[i]).filter(Boolean);
+      const bugs = list(row[wc.bugs]).map((i) => writeups.bugs[i]).filter(Boolean);
+      const title = row[wc.title];
+      const published = row[wc.published];
+      const r = {
+        platform: 'writeups',
+        id: row[wc.id],
+        url: row[wc.url],
+        links: list(row[wc.links]),
+        title,
+        program: programs[0] || null,
+        programs,
+        weakness: null,
+        category: categories[row[wc.category]] || categories.at(-1),
+        severity: 'unrated',
+        cvss: null,
+        bounty: row[wc.bounty] || 0,
+        votes: 0,
+        disclosed: dateStr(published),
+        disclosedInt: published || 0,
+        submitted: null,
+        reporter: authors.join(', ') || null,
+        reporters: authors,
+        bugs,
+        state: 'other',
+        cves: [...new Set((title.match(CVE_RE) || []).map((c) => c.toUpperCase()))],
+        topics: list(row[wc.topics]).map((i) => topics[i]).filter(Boolean),
+        summary: bugs.length ? `Bugs: ${bugs.join(', ')}.` : null,
+        playbook: null,
+      };
+      for (const p of programs) p.reports.push(r);
+      writeupReports.push(r);
+    }
+    writeupReports.sort((a, b) => b.disclosedInt - a.disclosedInt || String(b.id).localeCompare(String(a.id)));
+  }
+  const searchable = writeupReports.length ? reports.concat(writeupReports) : reports;
+
+  const byId = new Map(searchable.map((r) => [r.id, r]));
   const meta = {
     ...index.meta,
     count: reports.length,
@@ -265,9 +331,10 @@ export function decodeArchive({ index, taxonomy, summaries, bugcrowd, playbook =
       hackerone: { count: platformCounts.hackerone, updated: index.meta.fetchedAt },
       ...(platformCounts.bugcrowd ? { bugcrowd: { count: platformCounts.bugcrowd, updated: bugcrowd.meta?.generatedAt || null } } : {}),
     },
+    writeups: writeupReports.length ? { count: writeupReports.length, updated: writeups.meta?.fetchedAt || null, source: writeups.meta?.sourceUrl || 'https://pentester.land/writeups/' } : null,
   };
   return {
-    meta, reports, byId, categories, topics, programs, severities: taxonomy.severities, states: taxonomy.states,
+    meta, reports, writeups: writeupReports, writeupPrograms, searchable, byId, categories, topics, programs, severities: taxonomy.severities, states: taxonomy.states,
     techniques: taxonomy.techniques || [], techniqueKinds: taxonomy.techniqueKinds || {},
   };
 }

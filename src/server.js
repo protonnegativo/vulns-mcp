@@ -12,6 +12,8 @@ export const log = (...args) => console.error('[vulns-mcp]', ...args);
 
 export const INSTRUCTIONS = `Vulns is a searchable archive of more than 13,000 vulnerability reports that were publicly disclosed on HackerOne and Bugcrowd: real bugs, found by real researchers, in real programs.
 
+It also searches about 6,400 write-ups that pentester.land curates: researchers' blog posts and papers about bugs found in bug bounty programs, pentests and research (ids "wu-…"). They have no severity, CWE or technique tags, and get_report gives their details and link rather than the text.
+
 Use it to ground security work in prior art: how a bug class shows up in practice, which payloads and techniques worked, what a program has been hit by before, and how severe or well-paid a finding tends to be.
 
 Reports are tagged with the attack techniques found in their write-ups (dns-rebinding, csp-bypass, waf-bypass, cloud-metadata…) and with what the write-up contains (payload, http-request, steps, poc-code, bypass), plus payload snippets and the sentence that explains a bypass.
@@ -28,7 +30,7 @@ Always cite reports by the URL each result gives (hackerone.com or bugcrowd.com)
 function build(raw, source) {
   const started = Date.now();
   const db = decodeArchive(raw);
-  const index = new SearchIndex(db.reports);
+  const index = new SearchIndex(db.searchable);
   log(`${db.reports.length} reports indexed in ${Date.now() - started} ms (data from ${source}, fetched ${db.meta.fetchedAt})`);
   return { db, index, source };
 }

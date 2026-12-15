@@ -20,8 +20,9 @@ agent ▸ search_reports(query: "ssrf webhook", sort: "votes")
 
 - **Search that knows security.** BM25 full-text search over titles, weaknesses, bug classes, programs and summaries. Acronyms are expanded, so `sqli` finds "SQL injection" and `ato` finds "account takeover". Every word of the query must be in the report, so a list sorted by date or votes stays on topic; sorted by relevance, a longer query also shows the reports with most of its words, after the exact ones. Filter by platform, class, severity, program, CWE, topic, CVE, date, bounty and CVSS.
 - **The full text when you need it.** `get_report` pulls the original write-up from hackerone.com (steps to reproduce, requests, payloads and impact), or the researcher's complete disclosure summary from bugcrowd.com. Long texts come back in pages.
+- **Research write-ups too.** About 6,400 blog posts and papers curated by [pentester.land](https://pentester.land/writeups/) are searchable next to the reports (`platform: "writeups"`, ids `wu-…`), with their programs, authors, bug tags and bounties. `get_report` gives their details and link.
 - **A playbook for each bug class.** Each guide covers what the bug is, where to look, how to test and how it gets fixed. It adds the archive's numbers for that class and its most upvoted real reports.
-- **Fast and local.** The index ships with the package and loads in about a second. Your searches never leave your machine.
+- **Fast and local.** The index is downloaded once from vulns.today and loads in about a second. Your searches never leave your machine.
 
 ## Install
 
@@ -196,6 +197,8 @@ HackerOne reports have numeric ids (`1628209`); Bugcrowd reports have ids like `
 
 Bugcrowd doesn't publish a weakness, CWE, CVE, CVSS score or votes for its disclosures. Filters and sorts on those fields only match HackerOne reports. Bugcrowd's class comes from the title, and its severity from the P1–P5 priority: P1 is critical, P5 is none.
 
+Write-ups (ids like `wu-395b2ffbc7`) come from pentester.land's curated list: blog posts and papers about bugs found in bug bounty programs, pentests and research. They have no severity, CWE, CVSS, votes or technique tags, so filters on those leave them out; their class comes from pentester.land's bug tags. They show up in `search_reports`, `find_similar` and `get_program`, and in a short section of each class guide, but not in the report statistics. The post itself is on the author's site: `get_report` returns its details and link, and the server never fetches it.
+
 ### Prompts to try
 
 - *What are the most common ways people bypassed SSRF protections? Cite the reports.*
@@ -250,7 +253,7 @@ To pass an option in Claude Code, add it after the command: `claude mcp add vuln
 
 ## Data and credit
 
-The reports belong to the researchers who wrote them and to the programs that disclosed them on [HackerOne Hacktivity](https://hackerone.com/hacktivity) and [Bugcrowd's CrowdStream](https://bugcrowd.com/crowdstream). The archive the server downloads holds only the public index: titles, metadata, Hacktivity summaries and the start of each Bugcrowd summary, plus the technique tags and short excerpts detected in each write-up. Full texts are read live from hackerone.com and bugcrowd.com, and every answer links back to the original report.
+The reports belong to the researchers who wrote them and to the programs that disclosed them on [HackerOne Hacktivity](https://hackerone.com/hacktivity) and [Bugcrowd's CrowdStream](https://bugcrowd.com/crowdstream). The archive the server downloads holds only the public index: titles, metadata, Hacktivity summaries and the start of each Bugcrowd summary, plus the technique tags and short excerpts detected in each write-up. Full texts are read live from hackerone.com and bugcrowd.com, and every answer links back to the original report. The write-ups list is [pentester.land](https://pentester.land/writeups/)'s curation; each write-up belongs to its author and links to it.
 
 
 ## Hosting it yourself

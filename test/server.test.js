@@ -152,11 +152,14 @@ test('search_reports covers Bugcrowd and filters by platform', async () => {
   assert.match(text, /https:\/\/bugcrowd\.com\/disclosures\//);
 });
 
-test('search_reports mixes both platforms and links each to its own site', async () => {
+test('search_reports mixes the platforms and links each to its own site', async () => {
   const { text } = await call('search_reports', { query: 'ssrf', limit: 50 });
-  assert.match(text, /\(HackerOne [\d,]+ · Bugcrowd [\d,]+\)/);
+  const mix = /\(([^)]*HackerOne [\d,]+[^)]*)\)/.exec(text)?.[1] || '';
+  assert.match(mix, /Bugcrowd [\d,]+/);
+  assert.match(mix, /Write-ups [\d,]+/);
   for (const block of text.split('\n\n').filter((b) => /^\d+\. \[/.test(b))) {
     if (/^\d+\. \[bc-/.test(block)) assert.match(block, /bugcrowd\.com\/disclosures\//);
+    else if (/^\d+\. \[wu-/.test(block)) assert.match(block, /Write-up · /);
     else assert.match(block, /hackerone\.com\/reports\//);
   }
 });
@@ -201,4 +204,30 @@ test('get_report reads the full disclosure summary from Bugcrowd', { skip: proce
   assert.match(text, /## Disclosure summary by /);
   assert.match(text, /<<<WRITEUP\n[\s\S]+\nWRITEUP>>>/);
   assert.match(text, /offset=1000/);
+});
+
+test('write-ups: searchable, readable, kept out of the report statistics', async () => {
+  const search = await call('search_reports', { platform: 'writeups', query: 'ssrf', limit: 3 });
+  const ids = [...search.text.matchAll(/^\d+\. \[([^\]]+)\]/gm)].map((m) => m[1]);
+  assert.equal(ids.length, 3);
+  for (const id of ids) assert.match(id, /^wu-[0-9a-f]{10}$/);
+  assert.match(search.text, /Write-up · /);
+
+  const report = await call('get_report', { id: ids[0] });
+  assert.equal(report.isError, false);
+  assert.match(report.text, /Write-up \(curated by pentester\.land\)/);
+  assert.match(report.text, /^URL: https?:\/\//m);
+
+  const similar = await call('find_similar', { id: ids[0], limit: 3 });
+  assert.match(similar.text, /^Reports similar to /);
+
+  const program = await call('get_program', { program: 'google', platform: 'writeups', examples: 1 });
+  assert.match(program.text, /^# Google in the write-ups/);
+
+  const stats = await call('archive_stats');
+  assert.match(stats.text, /Plus [\d,]+ write-ups curated by pentester\.land/);
+  assert.doesNotMatch(stats.text.split('\n')[0], /Write-ups/);
+
+  const missing = await call('get_report', { id: 'wu-0000000000' });
+  assert.equal(missing.isError, true);
 });

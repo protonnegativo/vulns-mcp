@@ -73,7 +73,8 @@ test('the first run downloads the archive into the cache, later runs read the ca
   assert.ok(first.raw.index.rows.length > 10000);
   assert.ok(Object.keys(first.raw.playbook).length > 0);
   assert.ok(first.raw.bugcrowd.rows.length > 0);
-  for (const name of ['reports.json', 'taxonomy.json', 'bugcrowd.json', 'checked-at']) assert.ok(existsSync(path.join(cache, name)), name);
+  assert.ok(first.raw.writeups.rows.length > 1000);
+  for (const name of ['reports.json', 'taxonomy.json', 'bugcrowd.json', 'writeups.json', 'checked-at']) assert.ok(existsSync(path.join(cache, name)), name);
   assert.equal(await first.refresh(), null);
 
   const before = requests;

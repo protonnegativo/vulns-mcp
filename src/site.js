@@ -29,7 +29,7 @@ const int = (n) => Number(n).toLocaleString('en-US');
 
 // One line per tool for people; a tool missing here gets the first sentence of its description.
 const SHORT = {
-  search_reports: 'Full-text search across HackerOne and Bugcrowd with filters: class, technique, has payload, severity, program, CWE, CVE, dates, bounty.',
+  search_reports: 'Full-text search across HackerOne, Bugcrowd and curated write-ups with filters: class, technique, has payload, severity, program, CWE, CVE, dates, bounty.',
   get_report: 'One report with its techniques, payload snippets and the original write-up, fetched live from the platform.',
   list_techniques: 'The attack techniques reports are tagged with, for a bug class or a query, with how many show a payload.',
   find_similar: 'Reports that resemble a given one: variations, fix bypasses, the same bug elsewhere.',
@@ -127,7 +127,7 @@ function connect(endpoint) {
 }
 
 function summary(f) {
-  return `A free, read-only MCP server for AI agents: search ${f.total ? int(f.total) : '13,000+'} publicly disclosed bug bounty reports from HackerOne and Bugcrowd, filter them by attack technique and by whether the write-up shows a payload, read the original write-up and cite it.`;
+  return `A free, read-only MCP server for AI agents: search ${f.total ? int(f.total) : '13,000+'} publicly disclosed bug bounty reports from HackerOne and Bugcrowd plus curated research write-ups, filter them by attack technique and by whether the write-up shows a payload, read the original write-up and cite it.`;
 }
 
 export function markdown(base, archive) {
