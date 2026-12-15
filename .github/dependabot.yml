@@ -1,0 +1,28 @@
+# Dependabot opens a pull request when a dependency has an update or a security fix, so the
+# hosted server (mcp.vulns.today) gets fixes without waiting for hPanel to flag them. Security
+# fixes, including ones deep in the tree such as hono under the MCP SDK, come as soon as an
+# advisory is published (repository setting "Dependabot security updates"); the rest once a week,
+# grouped into one pull request. Merging to main redeploys mcp.vulns.today; it does not publish
+# to npm (that is the publish.yml workflow, run by hand).
+
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      dependencies:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "Dependencies"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "Actions"
