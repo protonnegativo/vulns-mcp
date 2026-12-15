@@ -17,7 +17,7 @@ import { pkg, createServer } from './server.js';
 
 const SITE = 'https://vulns.today';
 const ORG_ID = `${SITE}/#organization`;
-const CONTACT = 'proton@vulns.today';
+const CONTACT = 'contact@vulns.today';
 const REPO = 'https://github.com/protonnegativo/vulns-mcp';
 const NPM = 'https://www.npmjs.com/package/vulns-mcp';
 // Same policy as vulns.today: search engines and agents answering a question may use it; model
