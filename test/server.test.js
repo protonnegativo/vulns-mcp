@@ -231,3 +231,36 @@ test('write-ups: searchable, readable, kept out of the report statistics', async
   const missing = await call('get_report', { id: 'wu-0000000000' });
   assert.equal(missing.isError, true);
 });
+
+test('format="json" returns the same data as structured content, in every tool', async () => {
+  const cases = [
+    ['search_reports', { query: 'ssrf webhook', limit: 3 }, 'reports'],
+    ['get_report', { id: 2262382, include_full_text: false }, 'title'],
+    ['find_similar', { id: 2262382, limit: 3 }, 'reports'],
+    ['list_techniques', { category: 'ssrf' }, 'techniques'],
+    ['list_categories', {}, 'categories'],
+    ['get_category_guide', { category: 'ssrf', examples: 2 }, 'how_to_test'],
+    ['get_program', { program: 'gitlab', examples: 2 }, 'categories'],
+    ['archive_stats', {}, 'per_year'],
+  ];
+  for (const [name, args, key] of cases) {
+    const res = await client.callTool({ name, arguments: { ...args, format: 'json' } });
+    assert.ok(!res.isError, `${name}: ${res.content[0].text.slice(0, 200)}`);
+    assert.ok(res.structuredContent[key]?.length, `${name} has ${key}`);
+    assert.deepEqual(JSON.parse(res.content[0].text), res.structuredContent);
+    const plain = await client.callTool({ name, arguments: args });
+    assert.equal(plain.structuredContent, undefined, `${name} is plain text by default`);
+  }
+  const none = await client.callTool({ name: 'search_reports', arguments: { query: 'zzzqqqxxx', format: 'json' } });
+  assert.equal(none.structuredContent.total, 0);
+  const wu = await client.callTool({ name: 'search_reports', arguments: { platform: 'writeups', limit: 1, format: 'json' } });
+  assert.equal(wu.structuredContent.reports[0].platform, 'writeups');
+});
+
+test('offers the ready-made prompts', async () => {
+  const { prompts } = await client.listPrompts();
+  assert.deepEqual(prompts.map((p) => p.name).sort(), ['check_prior_reports', 'plan_target_test', 'study_bug_class']);
+  const { messages } = await client.getPrompt({ name: 'check_prior_reports', arguments: { finding: 'SSRF in the avatar URL', program: 'gitlab' } });
+  assert.match(messages[0].content.text, /SSRF in the avatar URL/);
+  assert.match(messages[0].content.text, /program="gitlab"/);
+});

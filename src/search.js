@@ -1,6 +1,8 @@
 // Full-text search over the archive with BM25 (field-weighted), plus a tiny bit of
 // security-specific query expansion so "sqli" finds "SQL injection" and vice versa.
 
+import { translate } from './portuguese.js';
+
 const K1 = 1.2;
 const B = 0.75;
 
@@ -31,7 +33,7 @@ const SYNONYMS = {
   ssrf: 'server side request forgery',
   csrf: 'cross site request forgery',
   xsrf: 'cross site request forgery|csrf',
-  idor: 'insecure direct object reference',
+  idor: 'insecure direct object reference|bola',
   bola: 'broken object level authorization|insecure direct object reference|idor',
   lfi: 'local file inclusion',
   rfi: 'remote file inclusion',
@@ -46,6 +48,26 @@ const SYNONYMS = {
   otp: 'one time password|2fa',
   jwt: 'json web token',
   cors: 'cross origin resource sharing',
+  alg: 'algorithm',
+  passkey: 'webauthn|fido|fido2|security key',
+  webauthn: 'passkey|fido|fido2|u2f',
+  fido: 'webauthn|passkey|u2f',
+  waf: 'web application firewall',
+  clickjacking: 'ui redressing',
+  cswsh: 'websocket hijacking|web socket hijacking',
+  rxss: 'reflected xss|reflected cross site scripting',
+  htmli: 'html injection',
+  lfr: 'local file read|arbitrary file read',
+  sde: 'sensitive data exposure',
+  pii: 'personal information|personal data|personally identifiable',
+  k8s: 'kubernetes',
+  gql: 'graphql',
+  deser: 'deserialization',
+  uaf: 'use after free',
+  oob: 'out bounds|out band',
+  imds: 'metadata service|instance metadata',
+  csti: 'client side template injection',
+  bfla: 'broken function level authorization',
   csp: 'content security policy',
   sso: 'single sign|saml',
   lpe: 'local privilege escalation',
@@ -180,7 +202,7 @@ export class SearchIndex {
     const typed = new Set();
     const groups = [];
     const type = (term) => { typed.add(term); add(term, 1); };
-    let rest = fold(query);
+    let rest = translate(fold(query));
     for (const m of rest.matchAll(/"([^"]+)"/g)) {
       const terms = tokenize(m[1]).filter((t) => !t.includes('-'));
       if (terms.length < 2) continue; // one word in quotes is just that word

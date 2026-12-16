@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SearchIndex } from '../src/search.js';
+import { translate } from '../src/portuguese.js';
 
 const category = { id: 'other', short: 'Other', name: 'Other' };
 const report = (id, title, extra = {}) => ({ id, title, cves: [], weakness: null, category, topics: [], platform: 'hackerone', program: null, summary: '', votes: 0, ...extra });
@@ -81,4 +82,22 @@ test('a quoted phrase must appear as written', () => {
 test('unknown words match nothing', () => {
   const found = index.find('xyzzyq');
   assert.deepEqual([...found.full, ...found.near, ...found.closest], []);
+});
+
+test('a query in Portuguese is searched in English', () => {
+  assert.deepEqual(ids(index.find('tomada de subdomínio').full), [9]);
+  assert.deepEqual(ids(index.find('ssrf cego').full), [2, 7]);
+  assert.deepEqual(ids(index.find('como explorar injeção de SQL').full), [8]);
+});
+
+test('Portuguese filler words stay when the query is in English', () => {
+  assert.equal(translate('example.com no rate limit'), 'example.com no rate limit');
+  assert.equal(translate('burlar autenticacao jwt'), 'bypass authentication jwt');
+  assert.equal(translate('"senha" conta'), '"senha" account');
+});
+
+test('newer names match each other', () => {
+  const small = new SearchIndex([report(1, 'WebAuthn PIN is not verified'), report(2, 'JWT accepts the none algorithm')]);
+  assert.deepEqual(ids(small.find('passkey').full), [1]);
+  assert.deepEqual(ids(small.find('jwt alg none').full), [2]);
 });

@@ -203,6 +203,20 @@ Bugcrowd doesn't publish a weakness, CWE, CVE, CVSS score or votes for its discl
 
 Write-ups (ids like `wu-395b2ffbc7`) come from pentester.land's curated list: blog posts and papers about bugs found in bug bounty programs, pentests and research. They have no severity, CWE, CVSS, votes or technique tags, so filters on those leave them out; their class comes from pentester.land's bug tags. They show up in `search_reports`, `find_similar` and `get_program`, and in a short section of each class guide, but not in the report statistics. The post itself is on the author's site: `get_report` returns its details and link, and the server never fetches it.
 
+### JSON results
+
+Every tool takes `format: "json"`: the same data as fields (severity, CWE, bounty, techniques, payloads, dates…), as structured content and as JSON text, for agents that filter, count or join results in code. The default stays plain text, which costs fewer tokens to read.
+
+### Ready-made prompts
+
+Clients that support MCP prompts list these three (in Claude Code, type `/` and look for `vulns`):
+
+| Prompt | What it does |
+| --- | --- |
+| `check_prior_reports` | Compares your finding with disclosed reports: the closest ones, how they were rated and paid, and what makes yours different. |
+| `plan_target_test` | A prioritized test plan for a program or a kind of application, grounded in what was found there before. |
+| `study_bug_class` | A short course on one bug class from real reports, from the plainest to the most creative. |
+
 ### Prompts to try
 
 - *What are the most common ways people bypassed SSRF protections? Cite the reports.*
@@ -233,6 +247,7 @@ Write-ups (ids like `wu-395b2ffbc7`) come from pentester.land's curated list: bl
 ```
 
 - **Startup.** The npm package carries only code. On the first run the server downloads the archive from `vulns.today` into its cache folder, before its first answer. After that it starts from the cache right away and checks for newer data in the background. If the network is slow or down, it keeps working with what it has.
+- **Languages.** The archive is in English; queries in Portuguese work too ("burlar autenticação jwt" is searched as "bypass authentication jwt").
 - **Ranking.** BM25 with field weights: title ×3, CVE ×3, weakness and class ×2, topics, program and techniques ×1.5, summary ×1. A report must have every word of the query: the word itself or, for an acronym, the whole expression written out (`ssrf` or "server side request forgery", not just "server" and "request" somewhere); a CVE id counts as one word. Expressions the archive names as techniques, bug classes or topics ("subdomain takeover", "race condition", "dns rebinding") must have their words close together, and a "quoted phrase" must appear as written. Sorted by relevance, a query of three words or more also returns the reports that have most of them (2 of 3, 3 of 4 or 5…), after the exact ones; when no report has every word, the closest ones come back with a note saying so. Exact title matches rank higher. Community votes give a small extra push.
 - **Full text.** The archive stores the index and the summaries, not the full texts. `get_report` fetches them live: the write-up from the report's public JSON on hackerone.com, or the summary from the public disclosure page on bugcrowd.com. It keeps the last 100 of each in memory.
 
