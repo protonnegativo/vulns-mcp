@@ -1,0 +1,28 @@
+# Publica o server.json no registro oficial de MCP (registry.modelcontextprotocol.io).
+# O nome io.github.protonnegativo/vulns-mcp é provado pelo próprio GitHub (OIDC): sem senha nem token.
+# Rodar na mão: Actions → "Registro MCP" → Run workflow (ou gh workflow run mcp-registry.yml).
+# Ao mudar a versão, atualize "version" no server.json antes.
+
+name: Registro MCP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Instalar o mcp-publisher
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+
+      - name: Publicar
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

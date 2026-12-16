@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.protonnegativo/vulns-mcp",
+  "title": "Vulns — disclosed bug bounty reports",
+  "description": "Search 13,000+ disclosed HackerOne and Bugcrowd bug bounty reports by technique, and cite them.",
+  "websiteUrl": "https://vulns.today/#/agents",
+  "repository": {
+    "url": "https://github.com/protonnegativo/vulns-mcp",
+    "source": "github"
+  },
+  "version": "0.3.2",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.vulns.today/mcp"
+    }
+  ]
+}
