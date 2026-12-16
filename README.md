@@ -1,6 +1,6 @@
 # vulns-mcp
 
-[![npm](https://img.shields.io/npm/v/vulns-mcp)](https://www.npmjs.com/package/vulns-mcp) [![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.protonnegativo%2Fvulns--mcp-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=vulns-mcp) [![vulns-mcp MCP server on Glama](https://glama.ai/mcp/servers/protonnegativo/vulns-mcp/badges/score.svg)](https://glama.ai/mcp/servers/protonnegativo/vulns-mcp)
+[![npm](https://img.shields.io/npm/v/vulns-mcp)](https://www.npmjs.com/package/vulns-mcp) [![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.protonnegativo%2Fvulns--mcp-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=vulns-mcp) [![vulns-mcp MCP server on Glama](https://glama.ai/mcp/servers/protonnegativo/vulns-mcp/badges/score.svg)](https://glama.ai/mcp/servers/protonnegativo/vulns-mcp) [![mcptry](https://mcptry.com/badge/io.github.protonnegativo/vulns-mcp)](https://mcptry.com/servers/io.github.protonnegativo/vulns-mcp) [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/protonnegativo/vulns-mcp)
 
 **Give your AI agent the bug bounty archive.** An [MCP](https://modelcontextprotocol.io) server that lets Claude, Grok, Codex, OpenCode, Cursor, Gemini and any other MCP client search **13,636 publicly disclosed bug bounty reports from HackerOne and Bugcrowd**: real bugs, found by real researchers, in real programs, with the write-ups that explain how.
 
