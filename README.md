@@ -1,6 +1,6 @@
 # vulns-mcp
 
-[![npm](https://img.shields.io/npm/v/vulns-mcp)](https://www.npmjs.com/package/vulns-mcp)
+[![npm](https://img.shields.io/npm/v/vulns-mcp)](https://www.npmjs.com/package/vulns-mcp) [![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.protonnegativo%2Fvulns--mcp-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=vulns-mcp) [![vulns-mcp MCP server on Glama](https://glama.ai/mcp/servers/protonnegativo/vulns-mcp/badges/score.svg)](https://glama.ai/mcp/servers/protonnegativo/vulns-mcp)
 
 **Give your AI agent the bug bounty archive.** An [MCP](https://modelcontextprotocol.io) server that lets Claude, Grok, Codex, OpenCode, Cursor, Gemini and any other MCP client search **13,636 publicly disclosed bug bounty reports from HackerOne and Bugcrowd**: real bugs, found by real researchers, in real programs, with the write-ups that explain how.
 
@@ -169,6 +169,10 @@ Then point your client at `node` with the absolute path to `src/index.js`. In Cl
 ```bash
 claude mcp add vulns -- node /absolute/path/to/vulns-mcp/src/index.js
 ```
+
+## Try it before installing
+
+vulns-mcp is listed on [Glama](https://glama.ai/mcp/servers/protonnegativo/vulns-mcp), where you can browse its tools, check its quality score and test it online with the [MCP Inspector](https://glama.ai/mcp/inspector). It is also in the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=vulns-mcp) as `io.github.protonnegativo/vulns-mcp`.
 
 ## Tools
 
