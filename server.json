@@ -4,11 +4,20 @@
   "title": "Vulns — disclosed bug bounty reports",
   "description": "Search 13,000+ disclosed HackerOne and Bugcrowd bug bounty reports by technique, and cite them.",
   "websiteUrl": "https://vulns.today/#/agents",
+  "icons": [
+    {
+      "src": "https://vulns.today/logo.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
+    }
+  ],
   "repository": {
     "url": "https://github.com/protonnegativo/vulns-mcp",
     "source": "github"
   },
-  "version": "0.3.2",
+  "version": "0.3.3",
   "remotes": [
     {
       "type": "streamable-http",
