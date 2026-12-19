@@ -6,7 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -24,6 +24,8 @@ const { openArchive } = await import('../src/server.js');
 let server;
 let failing = false;
 let requests = 0;
+let notModified = 0;
+let etag = '"v1"';
 
 before(async () => {
   server = createServer(async (req, res) => {
@@ -32,8 +34,9 @@ before(async () => {
     const file = path.join(DATA, path.normalize(decodeURIComponent(req.url)).replace(/^([/\\])+/, ''));
     if (!file.startsWith(DATA + path.sep)) { res.writeHead(404).end(); return; }
     try {
+      if (req.url === '/reports.json' && req.headers['if-none-match'] === etag) { notModified++; res.writeHead(304).end(); return; }
       const body = await readFile(file);
-      res.writeHead(200, { 'Content-Type': 'application/json' }).end(body);
+      res.writeHead(200, { 'Content-Type': 'application/json', ...(req.url === '/reports.json' ? { ETag: etag } : {}) }).end(body);
     } catch {
       res.writeHead(404).end();
     }
@@ -95,4 +98,45 @@ test('a failed first download is reported, and the next call tries again', async
   const archive = await getArchive();
   assert.ok(archive.db.reports.length > 10000);
   assert.match(archive.source, /cached in/);
+});
+
+test('asking again for newer data is a conditional request, answered without the index', async () => {
+  clearCache();
+  etag = '"v1"';
+  await loadArchive({ bundledDir: null });
+  assert.equal(readFileSync(path.join(cache, 'etag'), 'utf8'), '"v1"');
+
+  // Still inside the default 6 hours: the site is not asked at all.
+  let before = requests;
+  assert.equal(await (await loadArchive({ bundledDir: null })).refresh(), null);
+  assert.equal(requests, before);
+
+  // The hosted server asks sooner: one request, a 304, nothing downloaded.
+  before = requests;
+  const seen304 = notModified;
+  assert.equal(await (await loadArchive({ bundledDir: null, refreshAfterMs: 0 })).refresh(), null);
+  assert.equal(requests - before, 1);
+  assert.equal(notModified - seen304, 1);
+});
+
+test('a new publication on the site replaces the cache copy', async () => {
+  clearCache();
+  etag = '"v1"';
+  await loadArchive({ bundledDir: null });
+  // Make the cache copy look older than what the site serves.
+  const file = path.join(cache, 'reports.json');
+  const old = JSON.parse(readFileSync(file, 'utf8'));
+  const served = old.meta.fetchedAt;
+  old.meta.fetchedAt = '2000-01-01T00:00:00.000Z';
+  writeFileSync(file, JSON.stringify(old));
+  const bug = path.join(cache, 'bugcrowd.json');
+  const oldBug = JSON.parse(readFileSync(bug, 'utf8'));
+  oldBug.meta.generatedAt = '2000-01-01T00:00:00.000Z';
+  writeFileSync(bug, JSON.stringify(oldBug));
+  etag = '"v2"';
+
+  const fresh = await (await loadArchive({ bundledDir: null, refreshAfterMs: 0 })).refresh();
+  assert.equal(fresh.raw.index.meta.fetchedAt, served);
+  assert.equal(readFileSync(path.join(cache, 'etag'), 'utf8'), '"v2"');
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).meta.fetchedAt, served);
 });

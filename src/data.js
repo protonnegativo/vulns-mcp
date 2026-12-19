@@ -69,21 +69,38 @@ export function freshness(raw) {
   return stamps.sort().at(-1) || '';
 }
 
-async function fetchJson(url) {
+async function fetchJson(url, { etag } = {}) {
   const res = await fetch(url, {
-    headers: { Accept: 'application/json', 'User-Agent': 'vulns-mcp' },
+    headers: { Accept: 'application/json', 'User-Agent': 'vulns-mcp', ...(etag ? { 'If-None-Match': etag } : {}) },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
+  if (etag && res.status === 304) return { notModified: true };
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  return res.json();
+  const body = await res.json();
+  return etag === undefined ? body : { body, etag: res.headers.get('etag') };
+}
+
+// The ETag of the reports.json in the cache folder: sent back as If-None-Match, so asking "anything
+// new?" costs one empty answer instead of the whole index.
+const etagFile = () => path.join(cacheDir(), 'etag');
+async function saveEtag(etag) {
+  if (etag) await writeFile(etagFile(), etag);
+  else await rm(etagFile(), { force: true });
 }
 
 // Downloads a fresh copy into the cache folder. Returns null when the remote copy is not newer.
-async function download(baseUrl, knownFreshness) {
-  const index = await fetchJson(`${baseUrl}/reports.json`);
+// `cachedEtag` is the ETag of the copy in the cache, when that is the copy being compared.
+async function download(baseUrl, knownFreshness, cachedEtag = null) {
+  const first = await fetchJson(`${baseUrl}/reports.json`, { etag: cachedEtag });
+  if (first.notModified) return null;
+  const index = first.body;
   let bugcrowd = null;
   try { bugcrowd = await fetchJson(`${baseUrl}/bugcrowd.json`); } catch { /* site without Bugcrowd data */ }
-  if (knownFreshness && freshness({ index, bugcrowd }) <= knownFreshness) return null;
+  if (knownFreshness && freshness({ index, bugcrowd }) <= knownFreshness) {
+    // Same data as the cache copy: remember its ETag, so the next check is a 304.
+    if (cachedEtag !== undefined && existsSync(path.join(cacheDir(), 'reports.json'))) await saveEtag(first.etag).catch(() => {});
+    return null;
+  }
   const taxonomy = await fetchJson(`${baseUrl}/taxonomy.json`);
   const files = { 'reports.json': index, 'taxonomy.json': taxonomy };
   if (bugcrowd) files['bugcrowd.json'] = bugcrowd;
@@ -108,6 +125,7 @@ async function download(baseUrl, knownFreshness) {
     await writeFile(`${target}.tmp`, JSON.stringify(files[name]));
     await rename(`${target}.tmp`, target);
   }
+  await saveEtag(first.etag);
   await writeFile(path.join(dir, 'checked-at'), new Date().toISOString());
   return readFolder(dir);
 }
@@ -119,7 +137,9 @@ async function lastChecked() {
 // Returns { raw, source, refresh } — `raw` is the best local copy (downloaded first when there is
 // none); `refresh()` resolves to a newer copy from the network, or null.
 // `bundledDir` is for the tests: null acts like the npm package, which has no ./data.
-export async function loadArchive({ dataDir, offline, bundledDir = BUNDLED_DIR } = {}) {
+// `refreshAfterMs`: how long after the last check `refresh()` asks the site again (6 hours by default;
+// the hosted server asks more often, which the ETag makes cheap).
+export async function loadArchive({ dataDir, offline, bundledDir = BUNDLED_DIR, refreshAfterMs = REFRESH_AFTER_MS } = {}) {
   dataDir = dataDir || process.env.VULNS_DATA_DIR;
   if (dataDir) {
     const raw = await readFolder(path.resolve(dataDir));
@@ -153,9 +173,12 @@ export async function loadArchive({ dataDir, offline, bundledDir = BUNDLED_DIR }
 
   const refresh = async () => {
     if (offline) return null;
-    if (Date.now() - (await lastChecked()) < REFRESH_AFTER_MS) return null;
+    if (Date.now() - (await lastChecked()) < refreshAfterMs) return null;
     try {
-      const raw = await download(baseUrl, freshness(best.raw));
+      // The saved ETag describes the cache copy, so it is only sent when that is the copy in use.
+      let etag = null;
+      if (best.source.startsWith('cache ')) { try { etag = (await readFile(etagFile(), 'utf8')).trim() || null; } catch { /* no ETag saved yet */ } }
+      const raw = await download(baseUrl, freshness(best.raw), etag);
       if (!raw) {
         await mkdir(cacheDir(), { recursive: true });
         await writeFile(path.join(cacheDir(), 'checked-at'), new Date().toISOString());

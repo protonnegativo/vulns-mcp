@@ -41,8 +41,8 @@ function build(raw, source) {
 // Returns getArchive(): resolves to the freshest { db, index, source } loaded so far. The first
 // copy comes from disk (or, on the first run of the npm package, from the network); a newer one is
 // fetched in the background. If the first load fails, the next call tries again. A long-running
-// server (HTTP mode) passes refreshEveryMs to look for newer data periodically; the download
-// itself still happens at most every 6 hours (see data.js).
+// server (HTTP mode) passes refreshEveryMs to look for newer data periodically; how often the site
+// is actually asked is loadArchive's refreshAfterMs (6 hours unless opts says otherwise, see data.js).
 export function openArchive(opts = {}, { refreshEveryMs } = {}) {
   let current = null;
   let currentFresh = '';
