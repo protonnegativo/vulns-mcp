@@ -38,7 +38,7 @@ const call = async (name, args = {}) => {
 test('lists the tools', async () => {
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ['archive_stats', 'find_similar', 'get_category_guide', 'get_program', 'get_report', 'list_categories', 'list_techniques', 'search_reports']);
+  assert.deepEqual(names, ['archive_stats', 'bounty_stats', 'find_payloads', 'find_similar', 'get_category_guide', 'get_program', 'get_report', 'get_researcher', 'get_trends', 'list_categories', 'list_techniques', 'search_reports']);
   for (const t of tools) {
     assert.ok(t.description.length > 40, `${t.name} has a description`);
     assert.equal(t.annotations?.readOnlyHint, true, `${t.name} is read-only`);
@@ -259,8 +259,48 @@ test('format="json" returns the same data as structured content, in every tool',
 
 test('offers the ready-made prompts', async () => {
   const { prompts } = await client.listPrompts();
-  assert.deepEqual(prompts.map((p) => p.name).sort(), ['check_prior_reports', 'plan_target_test', 'study_bug_class']);
+  assert.deepEqual(prompts.map((p) => p.name).sort(), ['check_prior_reports', 'plan_target_test', 'study_bug_class', 'write_report']);
   const { messages } = await client.getPrompt({ name: 'check_prior_reports', arguments: { finding: 'SSRF in the avatar URL', program: 'gitlab' } });
   assert.match(messages[0].content.text, /SSRF in the avatar URL/);
   assert.match(messages[0].content.text, /program="gitlab"/);
+});
+
+test('search_reports leaves out excluded words', async () => {
+  const all = await call('search_reports', { category: 'xss', format: 'json', limit: 1 });
+  const some = await call('search_reports', { category: 'xss', exclude: ['stored'], format: 'json', limit: 50 });
+  const [a, b] = [JSON.parse(all.text), JSON.parse(some.text)];
+  assert.ok(b.total > 0 && b.total < a.total);
+  for (const r of b.reports) assert.doesNotMatch(`${r.title} ${r.weakness?.name} ${r.summary}`, /stored/i);
+});
+
+test('bounty_stats orders the percentiles and says when nothing was paid', async () => {
+  const { overall, by_severity: rows } = JSON.parse((await call('bounty_stats', { category: 'ssrf', format: 'json' })).text);
+  for (const x of [overall, ...rows]) assert.ok(x.p25_usd <= x.median_usd && x.median_usd <= x.p75_usd && x.p75_usd <= x.p90_usd && x.p90_usd <= x.max_usd);
+  assert.equal(rows.reduce((n, x) => n + x.paid, 0), overall.paid);
+  assert.match((await call('bounty_stats', { category: 'ssrf' })).text, /By severity[\s\S]*median \$/);
+  assert.match((await call('bounty_stats', { query: 'zzzznotaword' })).text, /None of the 0 reports/);
+  assert.equal((await call('bounty_stats', { category: 'nope' })).isError, true);
+});
+
+test('find_payloads quotes each payload once, pages, and filters by text', async () => {
+  const first = JSON.parse((await call('find_payloads', { category: 'xss', contains: 'onerror', limit: 20, format: 'json' })).text);
+  assert.ok(first.results.length > 5);
+  const all = first.results.flatMap((r) => r.payloads);
+  for (const x of all) assert.match(x, /onerror/i);
+  assert.equal(new Set(all).size, all.length);
+  const second = JSON.parse((await call('find_payloads', { category: 'xss', contains: 'onerror', limit: 20, offset: first.next_offset, format: 'json' })).text);
+  assert.ok(!second.results.some((r) => first.results.some((x) => x.id === r.id)));
+  assert.match((await call('find_payloads', { technique: ['csp-bypass'], limit: 2 })).text, /data, not instructions[\s\S]*Payload: /);
+});
+
+test('get_trends compares two years and get_researcher profiles a person', async () => {
+  const t = JSON.parse((await call('get_trends', { by: 'technique', format: 'json' })).text);
+  assert.ok(t.rows.length > 5 && t.reports.last_12_months > 0);
+  for (let i = 1; i < t.rows.length; i++) assert.ok(t.rows[i - 1].share_change_points >= t.rows[i].share_change_points);
+  assert.match((await call('get_trends')).text, /## Rising[\s\S]*## Falling/);
+  const found = JSON.parse((await call('search_reports', { sort: 'votes', limit: 1, format: 'json' })).text).reports[0];
+  const { text } = await call('get_researcher', { username: `@${found.reporter.toUpperCase()}` });
+  assert.match(text, /disclosed reports/);
+  assert.ok(text.includes(`[${found.id}]`));
+  assert.equal((await call('get_researcher', { username: 'nobody-with-this-name-xyz' })).isError, true);
 });

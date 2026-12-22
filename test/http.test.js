@@ -67,7 +67,7 @@ test('serves a home page for people and agents, and Markdown when asked', async 
   // WebMCP: the page registers every tool, with its JSON Schema, on load.
   assert.match(body, /mc\.registerTool\(/);
   const defs = JSON.parse(body.match(/const TOOLS = (\[.*?\]);\n/s)[1]);
-  assert.equal(defs.length, 8);
+  assert.equal(defs.length, 12);
   assert.equal(defs.find((t) => t.name === 'search_reports').inputSchema.type, 'object');
   const md = await fetch(`${base}/`, { headers: { Accept: 'text/markdown' } });
   assert.match(md.headers.get('content-type'), /text\/markdown/);
@@ -86,7 +86,7 @@ test('publishes robots.txt, a sitemap, llms.txt and an MCP server card', async (
   const card = await fetch(`${base}/.well-known/mcp/server-card.json`).then((r) => r.json());
   assert.equal(card.endpoint, `${base}/mcp`);
   assert.equal(card.serverInfo.name, 'vulns-mcp');
-  assert.equal(card.tools.length, 8);
+  assert.equal(card.tools.length, 12);
 });
 
 test('allows browsers from any origin (CORS)', async () => {

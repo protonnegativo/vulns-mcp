@@ -65,4 +65,25 @@ export function registerPrompts(server) {
     '',
     RULES,
   ].join('\n')));
+
+  server.registerPrompt('write_report', {
+    title: 'Write a bug report',
+    description: 'Turn your notes into a clear report, using how well-received disclosed reports of the same kind were written.',
+    argsSchema: {
+      notes: z.string().describe('What you found: the steps, requests, impact and anything you measured.'),
+      program: z.string().optional().describe('Program handle or name, e.g. "gitlab".'),
+    },
+  }, ({ notes, program }) => user([
+    `Help me write a bug report from these notes: ${notes}`,
+    program ? `Program: ${program}` : null,
+    '',
+    'Use the Vulns tools:',
+    `1. search_reports for the same kind of bug with has=["steps"]${program ? `, first with program="${program}"` : ''}, sorted by votes, and get_report on two or three. Look at how they are structured and how they show impact.`,
+    `2. bounty_stats for the class${program ? ' and the program' : ''}, to see what severity similar reports got.`,
+    '3. Write the report: title (bug, place, effect), summary in two sentences, numbered steps anyone can follow, what happens and what should happen, impact in concrete terms, and a suggested fix.',
+    '4. Then list what is missing from my notes, and what a triager would question.',
+    '',
+    'Use only facts from my notes: mark every gap as [to confirm] instead of inventing it, do not overstate the severity, and do not copy text from other reports.',
+    RULES,
+  ].filter((x) => x !== null).join('\n')));
 }

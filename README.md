@@ -38,7 +38,7 @@ Streamable HTTP, no sign-in, read-only. In ChatGPT (developer mode) or grok.com,
 
 ### Locally, with npx
 
-> The npm package is at 0.3.0 for now. JSON results, ready-made prompts and queries in Portuguese came in 0.4.0: use the hosted server for those, or run this repository with `node src/index.js`.
+> The npm package is at 0.3.0 for now. JSON results, ready-made prompts and queries in Portuguese came in 0.4.0, and payouts, payloads, trends and researcher profiles in 0.5.0: use the hosted server for those, or run this repository with `node src/index.js`.
 
 You need Node.js 18 or newer. `npx` downloads [the package from npm](https://www.npmjs.com/package/vulns-mcp), so there's nothing else to set up. The first start takes a little longer: npx downloads the package, and the server downloads the archive from vulns.today (about 1.6 MB compressed, 5 MB on disk). After that it starts from its cache.
 
@@ -180,13 +180,17 @@ vulns-mcp is listed on [Glama](https://glama.ai/mcp/servers/protonnegativo/vulns
 
 | Tool | What it does |
 | --- | --- |
-| `search_reports` | Full-text search across both platforms, with filters. Filters: `platform` (`hackerone` or `bugcrowd`), `category`, `severity`, `program`, `weakness` (CWE id or name), `topic`, `cve`, `reporter`, `disclosed_after` / `disclosed_before`, `min_bounty`, `min_cvss`, `state`, `has_summary`, `technique` (e.g. `["dns-rebinding"]`) and `has` (what the write-up contains, e.g. `["payload"]`). Each result shows its techniques, the sentence that explains a bypass and a payload from the write-up, when there are. Sort by relevance, newest, oldest, votes, bounty or CVSS, and page through results. With no query it lists the latest disclosures. |
+| `search_reports` | Full-text search across both platforms, with filters. Filters: `platform` (`hackerone` or `bugcrowd`), `category`, `severity`, `program`, `weakness` (CWE id or name), `topic`, `cve`, `reporter`, `disclosed_after` / `disclosed_before`, `min_bounty`, `min_cvss`, `state`, `has_summary`, `exclude` (words to leave out), `technique` (e.g. `["dns-rebinding"]`) and `has` (what the write-up contains, e.g. `["payload"]`). Each result shows its techniques, the sentence that explains a bypass and a payload from the write-up, when there are. Sort by relevance, newest, oldest, votes, bounty or CVSS, and page through results. With no query it lists the latest disclosures. |
 | `list_techniques` | The attack techniques reports are tagged with (89, from `dns-rebinding` and `cloud-metadata` to `csp-bypass`, `waf-bypass`, `race-condition` and `prototype-pollution`), grouped by kind: defense bypassed, encoding and evasion, technique, where it happens, impact. Each with how many reports have it and how many show a payload. Narrow it to a class or a query to see what shows up there, then search with `technique` and `has: ["payload"]`. |
 | `get_report` | One report, by id or URL, with its techniques, payload snippets and bypass sentence. For HackerOne: metadata, the Hacktivity summary, the program and researcher summaries, and the full original write-up fetched live from hackerone.com. For Bugcrowd: metadata and the researcher's complete disclosure summary fetched live from bugcrowd.com (Bugcrowd doesn't publish the original submission). The text is paged with `offset`, and the size of each page is set with `max_chars`. |
 | `find_similar` | Reports that resemble a given one, ranked by its most distinctive terms. Use it to find variations, fix bypasses and the same pattern in other programs. |
 | `list_categories` | The bug classes, with counts, share of critical/high findings and a one-line description, plus the cross-cutting topics. |
 | `get_category_guide` | A playbook for one class: what it is, its impact, where to look, how to test, how it gets fixed and references. Also gives the class's severity mix, common CWEs, programs, bounties and its most upvoted and best-paid reports. |
 | `get_program` | A HackerOne or Bugcrowd program's history: number of reports, severity mix, the classes it gets hit by most, bounties, top researchers, and its most upvoted and latest disclosures. |
+| `bounty_stats` | What a class, technique or program pays: median and range by severity, per year, and the best-paid reports. |
+| `find_payloads` | The payloads quoted in write-ups for a technique, class or search, each with its report. |
+| `get_trends` | Which classes, techniques or topics are rising or falling, last 12 months against the 12 before. |
+| `get_researcher` | One researcher's disclosed history: classes, techniques, programs, notable reports and write-ups. |
 | `archive_stats` | Overview of the whole archive: reports per platform, how fresh the data is, reports per year, top classes, programs and researchers, and the latest disclosures. |
 
 ### Techniques and what each write-up contains
@@ -211,13 +215,14 @@ Every tool takes `format: "json"`: the same data as fields (severity, CWE, bount
 
 ### Ready-made prompts
 
-Clients that support MCP prompts list these three (in Claude Code, type `/` and look for `vulns`):
+Clients that support MCP prompts list these four (in Claude Code, type `/` and look for `vulns`):
 
 | Prompt | What it does |
 | --- | --- |
 | `check_prior_reports` | Compares your finding with disclosed reports: the closest ones, how they were rated and paid, and what makes yours different. |
 | `plan_target_test` | A prioritized test plan for a program or a kind of application, grounded in what was found there before. |
 | `study_bug_class` | A short course on one bug class from real reports, from the plainest to the most creative. |
+| `write_report` | Turns your notes into a clear report, modeled on well-received reports of the same kind, and lists what is missing. |
 
 ### Prompts to try
 

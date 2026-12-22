@@ -36,6 +36,10 @@ const SHORT = {
   list_categories: 'The bug classes, with counts and the share of critical and high findings.',
   get_category_guide: 'A guide per bug class: what it is, where to look, how to test, how it is fixed, with real examples.',
   get_program: "A program's disclosed history: severity mix, classes, bounties, top researchers.",
+  bounty_stats: "What a class, technique or program pays: median and range by severity, per year, and the best-paid reports.",
+  find_payloads: "The payloads quoted in write-ups for a technique, class or search, each with its report.",
+  get_trends: "Which classes, techniques or topics are rising or falling, last 12 months against the 12 before.",
+  get_researcher: "One researcher's disclosed history: classes, techniques, programs, notable reports and write-ups.",
   archive_stats: 'The whole archive at a glance: platforms, freshness, years, classes, programs.',
 };
 
