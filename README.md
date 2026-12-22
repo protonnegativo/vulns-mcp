@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/vulns-mcp)](https://www.npmjs.com/package/vulns-mcp) [![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.protonnegativo%2Fvulns--mcp-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=vulns-mcp) [![vulns-mcp MCP server on Glama](https://glama.ai/mcp/servers/protonnegativo/vulns-mcp/badges/score.svg)](https://glama.ai/mcp/servers/protonnegativo/vulns-mcp) [![mcptry](https://mcptry.com/badge/io.github.protonnegativo/vulns-mcp)](https://mcptry.com/servers/io.github.protonnegativo/vulns-mcp) [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/protonnegativo/vulns-mcp)
 
-**Give your AI agent the bug bounty archive.** An [MCP](https://modelcontextprotocol.io) server that lets Claude, Grok, Codex, OpenCode, Cursor, Gemini and any other MCP client search **13,636 publicly disclosed bug bounty reports from HackerOne and Bugcrowd**: real bugs, found by real researchers, in real programs, with the write-ups that explain how.
+**Give your AI agent the bug bounty archive.** An [MCP](https://modelcontextprotocol.io) server that lets Claude, Grok, Codex, OpenCode, Cursor, Gemini and any other MCP client search **13,700+ publicly disclosed bug bounty reports from HackerOne and Bugcrowd**: real bugs, found by real researchers, in real programs, with the write-ups that explain how.
 
 Part of [Vulns](https://vulns.today), which tracks what got hacked today, and how.
 
@@ -34,9 +34,11 @@ Connect any app that accepts an MCP server URL to
 https://mcp.vulns.today/mcp
 ```
 
-Streamable HTTP, no sign-in, read-only. In ChatGPT (developer mode) or grok.com, add it as a custom connector; in Claude, under Settings → Connectors; in Claude Code, `claude mcp add --transport http vulns https://mcp.vulns.today/mcp`. It serves the same tools and data as the local server, refreshed every hour.
+Streamable HTTP, no sign-in, read-only. In ChatGPT (developer mode) or grok.com, add it as a custom connector; in Claude, under Settings → Connectors; in Claude Code, `claude mcp add --transport http vulns https://mcp.vulns.today/mcp`. It always runs the latest version and checks vulns.today for new reports every 15 minutes.
 
 ### Locally, with npx
+
+> The npm package is at 0.3.0 for now. JSON results, ready-made prompts and queries in Portuguese came in 0.4.0: use the hosted server for those, or run this repository with `node src/index.js`.
 
 You need Node.js 18 or newer. `npx` downloads [the package from npm](https://www.npmjs.com/package/vulns-mcp), so there's nothing else to set up. The first start takes a little longer: npx downloads the package, and the server downloads the archive from vulns.today (about 1.6 MB compressed, 5 MB on disk). After that it starts from its cache.
 
@@ -277,7 +279,7 @@ The reports belong to the researchers who wrote them and to the programs that di
 
 ## Hosting it yourself
 
-`vulns-mcp --http [--port 3000]` (or `node server.js`, which reads `PORT`) serves MCP over Streamable HTTP at `/mcp`: stateless JSON responses, CORS for browser clients, a per-IP request budget, `/health`, and a data refresh every hour. For people and crawlers it also serves a home page at `/` (HTML; Markdown with `Accept: text/markdown`; a JSON summary with `Accept: application/json`) with schema.org data and a `Link` header, plus `/llms.txt`, `/robots.txt` (with a Content-Signal), `/sitemap.xml` and an MCP server card at `/.well-known/mcp/server-card.json`. Set `VULNS_PUBLIC_URL` to the address it is reached at, for the links on those pages. mcp.vulns.today runs exactly this as a Node.js app on Hostinger, redeployed on every push to `main`.
+`vulns-mcp --http [--port 3000]` (or `node server.js`, which reads `PORT`) serves MCP over Streamable HTTP at `/mcp`: stateless JSON responses, CORS for browser clients, a per-IP request budget, `/health`, and new data picked up from vulns.today while it runs (`node server.js` checks every 15 minutes, `--http` at most every 6 hours). For people and crawlers it also serves a home page at `/` (HTML; Markdown with `Accept: text/markdown`; a JSON summary with `Accept: application/json`) with schema.org data and a `Link` header, plus `/llms.txt`, `/robots.txt` (with a Content-Signal), `/sitemap.xml` and an MCP server card at `/.well-known/mcp/server-card.json`. Set `VULNS_PUBLIC_URL` to the address it is reached at, for the links on those pages. mcp.vulns.today runs exactly this as a Node.js app on Hostinger, redeployed on every push to `main`.
 
 ## Development
 
@@ -326,4 +328,4 @@ test/             end-to-end tests over stdio
 
 ## License
 
-[MIT](LICENSE) for the code. The report content belongs to its authors; see [Data and credit](#data-and-credit).
+[MIT](LICENSE) for the code. The vulnerability reports it indexes are not covered by it: they belong to their authors and to the platforms that published them; see [Data and credit](#data-and-credit).
