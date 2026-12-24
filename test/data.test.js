@@ -26,6 +26,7 @@ let failing = false;
 let requests = 0;
 let notModified = 0;
 let etag = '"v1"';
+let onTaxonomy = null; // called when taxonomy.json is asked for, to publish in the middle of a download
 
 before(async () => {
   server = createServer(async (req, res) => {
@@ -35,6 +36,7 @@ before(async () => {
     if (!file.startsWith(DATA + path.sep)) { res.writeHead(404).end(); return; }
     try {
       if (req.url === '/reports.json' && req.headers['if-none-match'] === etag) { notModified++; res.writeHead(304).end(); return; }
+      if (req.url === '/taxonomy.json') onTaxonomy?.();
       const body = await readFile(file);
       res.writeHead(200, { 'Content-Type': 'application/json', ...(req.url === '/reports.json' ? { ETag: etag } : {}) }).end(body);
     } catch {
@@ -139,4 +141,22 @@ test('a new publication on the site replaces the cache copy', async () => {
   assert.equal(fresh.raw.index.meta.fetchedAt, served);
   assert.equal(readFileSync(path.join(cache, 'etag'), 'utf8'), '"v2"');
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).meta.fetchedAt, served);
+});
+
+test('when the site publishes in the middle of a download, it starts over instead of mixing versions', async () => {
+  clearCache();
+  etag = '"v1"';
+  let downloads = 0;
+  onTaxonomy = () => { if (++downloads === 1) etag = '"v2"'; };
+  await loadArchive({ bundledDir: null });
+  assert.equal(downloads, 2);
+  assert.equal(readFileSync(path.join(cache, 'etag'), 'utf8'), '"v2"');
+
+  // A site that never settles: an error, and nothing half-downloaded is kept.
+  clearCache();
+  let n = 2;
+  onTaxonomy = () => { etag = `"v${++n}"`; };
+  await assert.rejects(loadArchive({ bundledDir: null }), /kept changing/);
+  assert.equal(existsSync(path.join(cache, 'reports.json')), false);
+  onTaxonomy = null;
 });

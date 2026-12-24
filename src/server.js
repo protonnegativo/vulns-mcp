@@ -23,6 +23,7 @@ Typical flow:
 1. list_techniques — which techniques show up for a bug class or a feature (e.g. category "ssrf", query "webhook"), and how many reports show a payload.
 2. search_reports — find reports by technique, technology, target or bug class; filter with technique=[…] and has=["payload"] to get the ones that show how it was done (more filters: platform, class, severity, program, CWE, topic, CVE, dates, bounty).
 3. get_report — the full public text, fetched live: the original write-up for HackerOne (steps to reproduce, requests, payloads, impact), the researcher's disclosure summary for Bugcrowd. Read it to understand the scenario and decide what applies to your target.
+(get_reports looks up to 20 ids at once, without the full text, when you have a list to compare.)
 4. find_similar — variations of the same bug elsewhere.
 find_payloads lists the payloads quoted across reports for a technique or class; bounty_stats says what a kind of bug pays by severity; get_trends shows which classes and techniques are rising; get_researcher profiles one researcher.
 get_category_guide gives a playbook for a bug class with real examples; get_program profiles a target; list_categories and archive_stats give the map.

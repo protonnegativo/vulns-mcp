@@ -30,6 +30,7 @@ const int = (n) => Number(n).toLocaleString('en-US');
 // One line per tool for people; a tool missing here gets the first sentence of its description.
 const SHORT = {
   search_reports: 'Full-text search across HackerOne, Bugcrowd and curated write-ups with filters: class, technique, has payload, severity, program, CWE, CVE, dates, bounty.',
+  get_reports: 'Up to 20 reports at once, by id: facts, summary and techniques, to compare candidates before reading them in full.',
   get_report: 'One report with its techniques, payload snippets and the original write-up, fetched live from the platform.',
   list_techniques: 'The attack techniques reports are tagged with, for a bug class or a query, with how many show a payload.',
   find_similar: 'Reports that resemble a given one: variations, fix bypasses, the same bug elsewhere.',

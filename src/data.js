@@ -90,7 +90,11 @@ async function saveEtag(etag) {
 
 // Downloads a fresh copy into the cache folder. Returns null when the remote copy is not newer.
 // `cachedEtag` is the ETag of the copy in the cache, when that is the copy being compared.
-async function download(baseUrl, knownFreshness, cachedEtag = null) {
+//
+// The files belong together: reports.json points at classes and topics by their position in
+// taxonomy.json, for instance. If the site publishes while they are being read, some would be from
+// before and some from after, so reports.json is asked again at the end: when it changed, start over.
+async function download(baseUrl, knownFreshness, cachedEtag = null, attempts = 3) {
   const first = await fetchJson(`${baseUrl}/reports.json`, { etag: cachedEtag });
   if (first.notModified) return null;
   const index = first.body;
@@ -114,6 +118,14 @@ async function download(baseUrl, knownFreshness, cachedEtag = null) {
   }
   for (const name of index.meta.playbookFiles || []) {
     files[`playbook/${name}.json`] = await fetchJson(`${baseUrl}/playbook/${name}.json`);
+  }
+  if (first.etag) {
+    const again = await fetchJson(`${baseUrl}/reports.json`, { etag: first.etag });
+    if (!again.notModified && again.etag !== first.etag) {
+      if (attempts <= 1) throw new Error('the archive kept changing while it was being downloaded');
+      log('the site was updated during the download: starting over');
+      return download(baseUrl, knownFreshness, cachedEtag, attempts - 1);
+    }
   }
   const dir = cacheDir();
   await mkdir(path.join(dir, 'summaries'), { recursive: true });

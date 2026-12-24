@@ -38,7 +38,7 @@ const call = async (name, args = {}) => {
 test('lists the tools', async () => {
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ['archive_stats', 'bounty_stats', 'find_payloads', 'find_similar', 'get_category_guide', 'get_program', 'get_report', 'get_researcher', 'get_trends', 'list_categories', 'list_techniques', 'search_reports']);
+  assert.deepEqual(names, ['archive_stats', 'bounty_stats', 'find_payloads', 'find_similar', 'get_category_guide', 'get_program', 'get_report', 'get_reports', 'get_researcher', 'get_trends', 'list_categories', 'list_techniques', 'search_reports']);
   for (const t of tools) {
     assert.ok(t.description.length > 40, `${t.name} has a description`);
     assert.equal(t.annotations?.readOnlyHint, true, `${t.name} is read-only`);
@@ -303,4 +303,21 @@ test('get_trends compares two years and get_researcher profiles a person', async
   assert.match(text, /disclosed reports/);
   assert.ok(text.includes(`[${found.id}]`));
   assert.equal((await call('get_researcher', { username: 'nobody-with-this-name-xyz' })).isError, true);
+});
+
+test('get_reports looks up a list, keeps the order and says what is missing', async () => {
+  const { text, isError } = await call('get_reports', { ids: [4266784, 'https://hackerone.com/reports/223203', 4266784, 99999999999, 99999999999] });
+  assert.equal(isError, false);
+  assert.match(text, /^2 reports; not in the archive: 99999999999\./);
+  assert.ok(text.indexOf(`[4266784]`) < text.indexOf('[223203]'));
+  assert.match(text, /https:\/\/hackerone\.com\/reports\/223203/);
+  const none = await call('get_reports', { ids: ['nope'] });
+  assert.equal(none.isError, true);
+});
+
+test('get_report points a CVE to the reports that cite it', async () => {
+  const { text, isError } = await call('get_report', { id: 'CVE-2021-44228' });
+  assert.equal(isError, true);
+  assert.match(text, /is a CVE, not a report id/);
+  assert.match(text, /- \[\d+\] /);
 });

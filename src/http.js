@@ -27,7 +27,7 @@ const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID',
-  'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version',
+  'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version, Retry-After, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -37,8 +37,11 @@ const json = (res, status, body, extra = {}) => {
 };
 const rpcError = (res, status, code, message) => json(res, status, { jsonrpc: '2.0', error: { code, message }, id: null });
 
-// The client's address: behind a proxy (Hostinger, a CDN) the first X-Forwarded-For entry.
-const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+// The client's address, for the request budget. Cloudflare sets CF-Connecting-IP itself, replacing
+// whatever the client sent; it only appends to X-Forwarded-For, whose first entry a client can make up.
+// Without Cloudflare: the first X-Forwarded-For entry, or the socket's address.
+export const clientIp = (req) => String(req.headers['cf-connecting-ip'] || '').trim()
+  || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || 'unknown';
 
 function rateLimiter() {
   const hits = new Map(); // ip → { start, count }
@@ -51,7 +54,8 @@ function rateLimiter() {
     let h = hits.get(ip);
     if (!h || now - h.start > RATE.windowMs) hits.set(ip, (h = { start: now, count: 0 }));
     h.count++;
-    return h.count <= RATE.max ? 0 : Math.ceil((h.start + RATE.windowMs - now) / 1000);
+    const reset = Math.max(1, Math.ceil((h.start + RATE.windowMs - now) / 1000));
+    return { wait: h.count <= RATE.max ? 0 : reset, remaining: Math.max(0, RATE.max - h.count), reset };
   };
 }
 
@@ -89,8 +93,10 @@ export function startHttp({ port = 3000, host, getArchive, publicUrl }) {
   };
 
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
     try {
+      const url = new URL(req.url, 'http://localhost');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
       if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return; }
 
       if (url.pathname === '/health') {
@@ -134,8 +140,12 @@ export function startHttp({ port = 3000, host, getArchive, publicUrl }) {
 
       if (url.pathname !== '/mcp') { json(res, 404, { error: 'not found', mcp: '/mcp' }); return; }
 
-      const wait = limited(clientIp(req));
-      if (wait) { rpcError(res, 429, -32000, `Too many requests: try again in ${wait} s.`); return; }
+      // Every answer says how much of the budget is left, so a client can slow down before a 429.
+      const { wait, remaining, reset } = limited(clientIp(req));
+      res.setHeader('RateLimit-Limit', RATE.max);
+      res.setHeader('RateLimit-Remaining', remaining);
+      res.setHeader('RateLimit-Reset', reset);
+      if (wait) { res.setHeader('Retry-After', wait); rpcError(res, 429, -32000, `Too many requests: try again in ${wait} s.`); return; }
 
       // Stateless: there is no session to stream to or to end.
       if (req.method !== 'POST') { rpcError(res, 405, -32000, 'Method not allowed: send JSON-RPC with POST.'); return; }
@@ -159,6 +169,11 @@ export function startHttp({ port = 3000, host, getArchive, publicUrl }) {
       else res.end();
     }
   });
+
+  // Longer than the proxy in front keeps an idle connection: with Node's 5 s default, a request can
+  // arrive on a connection that is being closed, and the client sees a 502.
+  server.keepAliveTimeout = 75_000;
+  server.headersTimeout = 80_000;
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);

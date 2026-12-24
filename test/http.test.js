@@ -12,7 +12,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 const cache = mkdtempSync(path.join(tmpdir(), 'vulns-mcp-http-'));
 process.env.VULNS_CACHE_DIR = cache;
 const { openArchive } = await import('../src/server.js');
-const { startHttp } = await import('../src/http.js');
+const { startHttp, clientIp } = await import('../src/http.js');
 
 let server;
 let base;
@@ -67,7 +67,7 @@ test('serves a home page for people and agents, and Markdown when asked', async 
   // WebMCP: the page registers every tool, with its JSON Schema, on load.
   assert.match(body, /mc\.registerTool\(/);
   const defs = JSON.parse(body.match(/const TOOLS = (\[.*?\]);\n/s)[1]);
-  assert.equal(defs.length, 12);
+  assert.equal(defs.length, 13);
   assert.equal(defs.find((t) => t.name === 'search_reports').inputSchema.type, 'object');
   const md = await fetch(`${base}/`, { headers: { Accept: 'text/markdown' } });
   assert.match(md.headers.get('content-type'), /text\/markdown/);
@@ -86,7 +86,7 @@ test('publishes robots.txt, a sitemap, llms.txt and an MCP server card', async (
   const card = await fetch(`${base}/.well-known/mcp/server-card.json`).then((r) => r.json());
   assert.equal(card.endpoint, `${base}/mcp`);
   assert.equal(card.serverInfo.name, 'vulns-mcp');
-  assert.equal(card.tools.length, 12);
+  assert.equal(card.tools.length, 13);
 });
 
 test('allows browsers from any origin (CORS)', async () => {
@@ -104,4 +104,26 @@ test('rejects other methods and bad bodies with JSON-RPC errors', async () => {
   assert.equal((await bad.json()).error.code, -32700);
   const missing = await fetch(`${base}/nope`);
   assert.equal(missing.status, 404);
+});
+
+test('counts each visitor by the address Cloudflare reports, not by one the client made up', () => {
+  const req = (headers) => ({ headers, socket: { remoteAddress: '10.0.0.1' } });
+  assert.equal(clientIp(req({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '1.2.3.4, 203.0.113.7' })), '203.0.113.7');
+  assert.equal(clientIp(req({ 'x-forwarded-for': '203.0.113.8, 10.0.0.2' })), '203.0.113.8');
+  assert.equal(clientIp(req({})), '10.0.0.1');
+});
+
+test('says how much of the request budget is left, and when to come back', async () => {
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'CF-Connecting-IP': '203.0.113.99' };
+  const ask = () => fetch(`${base}/mcp`, { headers }); // GET: 405, but it counts
+  const first = await ask();
+  assert.equal(first.headers.get('ratelimit-limit'), '120');
+  assert.equal(first.headers.get('ratelimit-remaining'), '119');
+  assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
+  for (let i = 0; i < 119; i++) await (await ask()).arrayBuffer();
+  const over = await ask();
+  assert.equal(over.status, 429);
+  assert.ok(Number(over.headers.get('retry-after')) >= 1);
+  const other = await fetch(`${base}/mcp`, { headers: { ...headers, 'CF-Connecting-IP': '203.0.113.100' } });
+  assert.equal(other.status, 405);
 });
